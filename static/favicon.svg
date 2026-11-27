@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b111e"/>
+      <stop offset="100%" stop-color="#152238"/>
+    </linearGradient>
+    <linearGradient id="covGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0.15"/>
+    </linearGradient>
+    <linearGradient id="hp1Grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="hp2Grad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#fb923c"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Squircle Background -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bgGrad)" stroke="#1e3a5f" stroke-width="2"/>
+
+  <!-- Coverage Histogram Silhouette (Top Track) -->
+  <path d="M 8 22 L 8 15 L 15 15 L 15 12 L 24 12 L 24 9 L 35 9 L 35 11 L 44 11 L 44 14 L 56 14 L 56 22 Z" fill="url(#covGrad)"/>
+  <path d="M 8 15 L 15 15 L 15 12 L 24 12 L 24 9 L 35 9 L 35 11 L 44 11 L 44 14 L 56 14" fill="none" stroke="#38bdf8" stroke-width="1.75" stroke-linejoin="round"/>
+
+  <!-- Subtle Track Divider -->
+  <line x1="6" y1="23" x2="58" y2="23" stroke="#1e293b" stroke-width="1.5"/>
+
+  <!-- Vertical Variant Locus Highlight Column -->
+  <rect x="28" y="8" width="5" height="48" fill="#22c55e" fill-opacity="0.16"/>
+
+  <!-- Coverage Alt-Allele Bar at Variant Locus -->
+  <rect x="28" y="13" width="5" height="9" rx="1" fill="#22c55e"/>
+
+  <!-- Haplotype 1 Reads (Cyan, Forward '>' Arrowheads + Green SNV Mismatch) -->
+  <!-- Row 1: Forward Read -->
+  <path d="M 8 27 H 44 L 49 30.5 L 44 34 H 8 Z" fill="url(#hp1Grad)"/>
+  <rect x="28" y="27" width="5" height="7" fill="#22c55e"/>
+
+  <!-- Row 2: Reverse Read + Forward Mate -->
+  <path d="M 18 37 H 56 V 44 H 18 L 13 40.5 Z" fill="url(#hp1Grad)"/>
+  <rect x="28" y="37" width="5" height="7" fill="#22c55e"/>
+  <rect x="45" y="36.5" width="3" height="8" rx="1" fill="#eab308"/>
+
+  <!-- Haplotype 2 Read (Orange, Forward '>' Arrowhead + Reference/Alt Tick) -->
+  <path d="M 10 47 H 50 L 55 50.5 L 50 54 H 10 Z" fill="url(#hp2Grad)"/>
+  <rect x="19" y="47" width="4.5" height="7" fill="#ef4444"/>
+  <!-- Soft-clip pink cap on left end -->
+  <rect x="8.5" y="47" width="2.5" height="7" rx="1" fill="#ec4899"/>
+</svg>

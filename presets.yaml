@@ -1,0 +1,355 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     https://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# Curated Genome Browser Dataset Presets
+# Uses the unified `tracks:` (track > name > properties) and `view:` application state schema.
+
+- id: hg002_pacbio_hifi_phased
+  name: "HG002 PacBio HiFi Phased (chr20)"
+  platform: "PacBio HiFi"
+  badge: "HP Phased · Long Read"
+  meta:
+    subtitle: "Phased HG002 PacBio HiFi CCS reads with HP (haplotype 1/2) tags paired with GIAB T2T-Q100 v1.1 benchmark calls and confident BED."
+    region: "chr20:10,002,130-10,002,360"
+  reference: "gs://deepvariant/case-study-testdata/GCA_000001405.15_GRCh38_no_alt_analysis_set.fa"
+  view:
+    sidebar_collapsed: false
+  tracks:
+    HG002 PacBio HiFi:
+      path: "gs://deepvariant/pacbio-case-study-testdata/HG002.pfda_challenge.grch38.phased.chr20.bam"
+      type: "bam"
+      hidden: false
+      color_mode: "haplotype"
+      group_by: "haplotype"
+      sort_by: "start"
+      read_size: "normal"
+      pair_reads: false
+    HG002 PacBio HiFi Coverage:
+      type: "coverage"
+      parent: "HG002 PacBio HiFi"
+      hidden: false
+    GIAB T2T-Q100 Truth:
+      path: "gs://deepvariant/case-study-testdata/GRCh38_HG2-T2TQ100-V1.1_smvar.vcf.gz"
+      type: "vcf"
+      hidden: false
+    GIAB Benchmark BED:
+      path: "gs://deepvariant/case-study-testdata/GRCh38_HG2-T2TQ100-V1.1_smvar.benchmark.bed"
+      type: "bed"
+      hidden: false
+    MANE Select Genes (v1.0):
+      path: "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.bb"
+      type: "bed"
+      hidden: false
+  bookmarks:
+    - name: "GIAB Het SNV + Indel Cluster"
+      region: "chr20:10,002,130-10,002,360"
+    - name: "JAG1 Exon 4 (Alagille Syndrome)"
+      region: "chr20:10,639,000-10,639,400"
+    - name: "SNAP25 Coding Exon"
+      region: "chr20:10,277,500-10,277,900"
+    - name: "Homopolymer Indel Locus"
+      region: "chr20:10,015,200-10,015,450"
+
+- id: grch38_hg38
+  name: "GRCh38 (hg38) Reference + MANE Genes"
+  platform: "Human Reference"
+  badge: "GRCh38 · hg38"
+  meta:
+    subtitle: "Clean GRCh38 (hg38) reference genome with UCSC MANE Select v1.0 canonical genes. Open Local Files or the Track Library to add your own tracks."
+    region: "chr20:10,635,000-10,665,000"
+  reference: "gs://deepvariant/case-study-testdata/GCA_000001405.15_GRCh38_no_alt_analysis_set.fa"
+  view:
+    sidebar_collapsed: false
+  tracks:
+    MANE Select Genes (v1.0):
+      path: "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.bb"
+      type: "bed"
+      hidden: false
+
+- id: interactive_tutorial
+  name: "★ Interactive Tutorial: Multi-Modal Public Tour"
+  platform: "Guided Tour · Public Data"
+  badge: "Guided Tour · 7 Stops"
+  meta:
+    subtitle: "Guided 7-stop tour across public PacBio Revio 5mC, Illumina NovaSeq PE, HG005 mRNA-seq Sashimi, GIAB Truth, UCSC MANE & PhyloP, and HGSVC3 Pangenome SVs. Press ] / [ to step through Tour Stops!"
+    region: "chr20:10,002,130-10,002,360"
+  reference: "gs://deepvariant/case-study-testdata/GCA_000001405.15_GRCh38_no_alt_analysis_set.fa"
+  view:
+    sidebar_collapsed: false
+    sidebar_tab: "bookmarks"
+  tracks:
+    MANE Select Genes (v1.0):
+      path: "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.bb"
+      type: "bed"
+      hidden: false
+    PhyloP 100-way Conservation:
+      path: "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/phyloP100way/hg38.phyloP100way.bw"
+      type: "bigwig"
+      hidden: false
+      rolling_window: 10
+    HG002 PacBio Revio 5mC:
+      path: "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/data/AshkenazimTrio/HG002_NA24385_son/PacBio_HiFi-Revio_20231031/HG002_PacBio-HiFi-Revio_20231031_48x_GRCh38-GIABv3.bam"
+      type: "bam"
+      hidden: false
+      color_mode: "haplotype"
+      base_mods: "all"
+      group_by: "haplotype"
+      sort_by: "start"
+      read_size: "normal"
+      pair_reads: false
+      link_supplementary: true
+      max_height: 240
+    HG002 PacBio Revio 5mC Coverage:
+      type: "coverage"
+      parent: "HG002 PacBio Revio 5mC"
+      hidden: false
+    HG002 Illumina NovaSeq PE:
+      path: "gs://deepvariant/case-study-testdata/HG002.novaseq.pcr-free.35x.dedup.grch38_no_alt.chr20.bam"
+      type: "bam"
+      hidden: false
+      color_mode: "orientation"
+      group_by: "haplotype"
+      sort_by: "start"
+      read_size: "condensed"
+      pair_reads: true
+      max_height: 135
+    HG002 Illumina NovaSeq PE Coverage:
+      type: "coverage"
+      parent: "HG002 Illumina NovaSeq PE"
+      hidden: true
+    HG005 Illumina mRNA-seq:
+      path: "gs://deepvariant/case_studies/alignments/linear/HG005/HG005.illumina_mrna.grch38.bam"
+      type: "bam"
+      hidden: false
+      color_mode: "strand"
+      group_by: "none"
+      sort_by: "start"
+      read_size: "condensed"
+      pair_reads: false
+      show_splice_junctions: true
+      max_height: 130
+    HG005 Illumina mRNA-seq Coverage:
+      type: "coverage"
+      parent: "HG005 Illumina mRNA-seq"
+      hidden: false
+    GIAB T2T-Q100 Truth VCF:
+      path: "gs://deepvariant/case-study-testdata/GRCh38_HG2-T2TQ100-V1.1_smvar.vcf.gz"
+      type: "vcf"
+      hidden: false
+    HGSVC3 Pangenome SVs:
+      path: "https://hgdownload.soe.ucsc.edu/gbdb/hg38/lrSv/hgsvc3.bb"
+      type: "bed"
+      hidden: false
+  bookmarks:
+    - name: "1. Phased SNVs, Base View & Inline Insertions"
+      region: "chr20:10,002,130-10,002,360"
+      notes: "Compare HP:1 vs HP:2 phased SNVs across Revio & NovaSeq. Press = (or drag Ruler) under 100 bp for 3-frame codons & Phred Q; click purple insertion badges to expand inline! Press ] for Stop 2."
+    - name: "2. Cryptic HP:1 Inversion & Read Orientation"
+      region: "chr20:10,806,692-10,809,603"
+      notes: "GIAB VCF calls a 619 bp insertion, but Spindle's > / < overlapping segments reveal a phased HP:1 inversion with discordant NovaSeq Read Orientation pairs below! Click a split read for the SVG Read Minimap & SA:Z: links."
+    - name: "3. Inter-Chromosomal SV View (chr1 | chr2)"
+      region: "chr1:102,103,000-102,103,700"
+      sv_view: true
+      panes:
+        - region: "chr1:102,103,000-102,103,700"
+        - region: "chr2:193,212,000-193,218,900"
+      notes: "6.0 kb HP:2 inter-chromosomal insertion from chr2 into chr1 (HGSVC3 INS-6.1k)! SV View dims normal reads, locks 30 shared MAPQ 60 Revio split reads into matching rows across chr1 & chr2, and draws straight breakend lines."
+    - name: "4. GNAS Imprinted Maternal/Paternal 5mC DMR"
+      region: "chr20:58,888,200-58,889,800"
+      notes: "Allele-specific CpG imprinting: HP:1 is ~18% methylated (blue) while HP:2 is ~89% methylated (red)! Right-click track -> Group Reads By -> Center Base Mod, or Duplicate Track for side-by-side comparison."
+    - name: "5. RBCK1 Alternative Splicing & Sashimi Arcs"
+      region: "chr20:408,400-411,000"
+      notes: "MANE RBCK1 exons 2-4 + PhyloP conservation spikes + mRNA-seq Sashimi arcs (985/789 canonical, 146 alt 3' splice site, 79 exon-skipping). Click a spliced read to inspect cyan CIGAR N skips in the Read Minimap!"
+    - name: "6. JAG1 Exon, Quick Consensus & VCF Filters"
+      region: "chr20:10,638,800-10,640,200"
+      notes: "Press g to search any gene (JAG1, SNAP25, PRNP), double-click BED12 exons to zoom, enable Quick Consensus (15%) in Config to denoise homopolymers, and filter VCF calls by type/zygosity."
+    - name: "7. Whole-Chr 64 Mb View, Library & Batch Export"
+      region: "chr20:1-64,444,167"
+      notes: "Zero-I/O .bai approximate coverage + binned VCF/gene histograms across 64.4 Mb! Press , to browse 63 public tracks (incl. HPRC Pangenome), Share for stateless URLs, or Batch for ZIP figure sheets."
+
+
+- id: hg002_illumina_novaseq
+  name: "HG002 Illumina NovaSeq 35x PCR-Free (chr20)"
+  platform: "Illumina NovaSeq"
+  badge: "150bp Paired-End · 35x"
+  meta:
+    subtitle: "Short-read HG002 Illumina NovaSeq 35x PCR-free paired-end alignments on GRCh38 chr20 with GIAB T2T-Q100 v1.1 truth variants and BED."
+    region: "chr20:10,002,130-10,002,360"
+  reference: "gs://deepvariant/case-study-testdata/GCA_000001405.15_GRCh38_no_alt_analysis_set.fa"
+  view:
+    sidebar_collapsed: false
+  tracks:
+    HG002 NovaSeq 35x:
+      path: "gs://deepvariant/case-study-testdata/HG002.novaseq.pcr-free.35x.dedup.grch38_no_alt.chr20.bam"
+      type: "bam"
+      hidden: false
+      color_mode: "haplotype"
+      group_by: "haplotype"
+      sort_by: "start"
+      read_size: "normal"
+      pair_reads: false
+    HG002 NovaSeq 35x Coverage:
+      type: "coverage"
+      parent: "HG002 NovaSeq 35x"
+      hidden: false
+    GIAB T2T-Q100 Truth:
+      path: "gs://deepvariant/case-study-testdata/GRCh38_HG2-T2TQ100-V1.1_smvar.vcf.gz"
+      type: "vcf"
+      hidden: false
+    GIAB Benchmark BED:
+      path: "gs://deepvariant/case-study-testdata/GRCh38_HG2-T2TQ100-V1.1_smvar.benchmark.bed"
+      type: "bed"
+      hidden: false
+    MANE Select Genes (v1.0):
+      path: "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.bb"
+      type: "bed"
+      hidden: false
+  bookmarks:
+    - name: "GIAB Het SNV + Indel Cluster"
+      region: "chr20:10,002,130-10,002,360"
+    - name: "JAG1 Exon 4"
+      region: "chr20:10,639,000-10,639,400"
+
+- id: hg002_multi_bam_pacbio_plus_illumina
+  name: "HG002 Multi-BAM: PacBio HiFi + Illumina NovaSeq (chr20)"
+  platform: "Multi-Track Comparison"
+  badge: "2 BAMs · Long + Short Read"
+  meta:
+    subtitle: "Simultaneous comparison of HG002 PacBio HiFi phased long reads and HG002 Illumina NovaSeq 150bp paired-end short reads against GIAB T2T-Q100 v1.1."
+    region: "chr20:10,002,130-10,002,360"
+  reference: "gs://deepvariant/case-study-testdata/GCA_000001405.15_GRCh38_no_alt_analysis_set.fa"
+  view:
+    sidebar_collapsed: false
+  tracks:
+    HG002 PacBio HiFi:
+      path: "gs://deepvariant/pacbio-case-study-testdata/HG002.pfda_challenge.grch38.phased.chr20.bam"
+      type: "bam"
+      hidden: false
+      color_mode: "haplotype"
+      group_by: "haplotype"
+      sort_by: "start"
+      read_size: "normal"
+      pair_reads: false
+    HG002 PacBio HiFi Coverage:
+      type: "coverage"
+      parent: "HG002 PacBio HiFi"
+      hidden: false
+    HG002 NovaSeq 35x:
+      path: "gs://deepvariant/case-study-testdata/HG002.novaseq.pcr-free.35x.dedup.grch38_no_alt.chr20.bam"
+      type: "bam"
+      hidden: false
+      color_mode: "haplotype"
+      group_by: "haplotype"
+      sort_by: "start"
+      read_size: "normal"
+      pair_reads: false
+    HG002 NovaSeq 35x Coverage:
+      type: "coverage"
+      parent: "HG002 NovaSeq 35x"
+      hidden: false
+    GIAB T2T-Q100 Truth:
+      path: "gs://deepvariant/case-study-testdata/GRCh38_HG2-T2TQ100-V1.1_smvar.vcf.gz"
+      type: "vcf"
+      hidden: false
+    GIAB Benchmark BED:
+      path: "gs://deepvariant/case-study-testdata/GRCh38_HG2-T2TQ100-V1.1_smvar.benchmark.bed"
+      type: "bed"
+      hidden: false
+    MANE Select Genes (v1.0):
+      path: "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.bb"
+      type: "bed"
+      hidden: false
+
+- id: hg002_ont_r1041_duplex
+  name: "HG002 ONT R10.4.1 Dorado Duplex (chr20)"
+  platform: "Oxford Nanopore"
+  badge: "ONT R10.4.1 Duplex"
+  meta:
+    subtitle: "Ultralong Oxford Nanopore R10.4.1 400bps Dorado Duplex reads on GRCh38 chr20."
+    region: "chr20:10,002,130-10,002,360"
+  reference: "gs://deepvariant/case-study-testdata/GCA_000001405.15_GRCh38_no_alt_analysis_set.fa"
+  view:
+    sidebar_collapsed: false
+  tracks:
+    HG002 ONT Duplex:
+      path: "gs://deepvariant/ont-case-study-testdata/HG002_R1041_Duplex_all_Dorado_v0.1.1_400bps_pass_2_GRCh38.chr20.bam"
+      type: "bam"
+      hidden: false
+      color_mode: "haplotype"
+      group_by: "haplotype"
+      sort_by: "start"
+      read_size: "normal"
+      pair_reads: false
+    HG002 ONT Duplex Coverage:
+      type: "coverage"
+      parent: "HG002 ONT Duplex"
+      hidden: false
+    GIAB T2T-Q100 Truth:
+      path: "gs://deepvariant/case-study-testdata/GRCh38_HG2-T2TQ100-V1.1_smvar.vcf.gz"
+      type: "vcf"
+      hidden: false
+    GIAB Benchmark BED:
+      path: "gs://deepvariant/case-study-testdata/GRCh38_HG2-T2TQ100-V1.1_smvar.benchmark.bed"
+      type: "bed"
+      hidden: false
+    MANE Select Genes (v1.0):
+      path: "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.bb"
+      type: "bed"
+      hidden: false
+
+
+- id: hg005_illumina_rnaseq_grch38
+  name: "HG005 Illumina mRNA-seq (GRCh38 · Spliced Introns & Sashimi)"
+  platform: "Illumina RNA-seq"
+  badge: "mRNA-seq · Splice Junctions"
+  meta:
+    subtitle: "HG005 Illumina mRNA-seq on GRCh38 (RBCK1 & TRIB3 multi-exon loci) with spliced intron skip lines (N CIGAR) and Sashimi splice junction arcs."
+    region: "chr20:408,400-411,000"
+  reference: "gs://deepvariant/case-study-testdata/GCA_000001405.15_GRCh38_no_alt_analysis_set.fa"
+  view:
+    sidebar_collapsed: false
+  bookmarks:
+    - name: "RBCK1 Exons 2–4 (Alt 3' Splice Site & Exon Skipping)"
+      region: "chr20:408,400-411,000"
+      notes: "985-read and 789-read canonical introns alongside 146-read alt 3' splice site and 79-read exon-skipping junction"
+    - name: "TRIB3 Exons 7–9 (Coding Het SNV chr20:391,328 T>C)"
+      region: "chr20:387,800-396,900"
+      notes: "Expressed heterozygous coding SNV in exon 8 flanked by 853-read and 716-read spliced introns"
+  tracks:
+    HG005 Illumina mRNA-seq:
+      path: "gs://deepvariant/case_studies/alignments/linear/HG005/HG005.illumina_mrna.grch38.bam"
+      type: "bam"
+      hidden: false
+      color_mode: "strand"
+      group_by: "none"
+      sort_by: "start"
+      read_size: "condensed"
+      pair_reads: false
+      show_splice_junctions: true
+    HG005 Illumina mRNA-seq Coverage:
+      type: "coverage"
+      parent: "HG005 Illumina mRNA-seq"
+      hidden: false
+    GIAB v4.2.1 Truth (HG005):
+      path: "gs://deepvariant/case_studies/truth_sets/GIAB_v4.2.1/HG005_GRCh38_1_22_v4.2.1_benchmark.vcf.gz"
+      type: "vcf"
+      hidden: false
+    HG005 RNA-seq CDS (>=3x):
+      path: "gs://deepvariant/case_studies/references/regions/rna_cds/HG005_CDS_3x.bed"
+      type: "bed"
+      hidden: false
+    MANE Select Genes (v1.0):
+      path: "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.bb"
+      type: "bed"
+      hidden: false

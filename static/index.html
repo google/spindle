@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<!--
+ Copyright 2026 Google LLC
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+     https://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-->
+
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spindle Genome Browser</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Full-Height Track Library Sidebar Pane -->
+    <aside class="track-library-pane" id="track-library-pane" aria-label="Track Library" aria-hidden="true">
+      <div class="track-library-inner">
+        <div class="library-header">
+          <div class="library-title-group">
+            <svg class="icon-svg library-title-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path fill="currentColor" d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9H9V9h10v2zm-4 4H9v-2h6v2zm4-8H9V5h10v2z"/>
+            </svg>
+            <h2 class="library-title">Track Library</h2>
+          </div>
+          <button type="button" class="btn-icon library-close-btn" id="btn-close-track-library" title="Close Track Library" aria-label="Close Track Library">&times;</button>
+        </div>
+        <div class="library-body" id="track-library-body">
+          <div class="library-selector-section" id="library-selector-section">
+            <!-- Species Dropdown with Organism Icons -->
+            <div class="library-field-group">
+              <label class="library-field-label" for="library-species-select">Species</label>
+              <div class="library-icon-dropdown" id="library-species-dropdown">
+                <button
+                  type="button"
+                  class="library-dropdown-trigger"
+                  id="library-species-btn"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="library-species-menu"
+                >
+                  <span class="library-organism-icon" id="library-species-icon" aria-hidden="true"></span>
+                  <span class="library-dropdown-text">
+                    <span class="library-dropdown-primary" id="library-species-label">Human</span>
+                    <span class="library-dropdown-secondary" id="library-species-sci">Homo sapiens</span>
+                  </span>
+                  <svg class="icon-svg library-dropdown-chevron" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                    <path fill="currentColor" d="M7 10l5 5 5-5H7z"/>
+                  </svg>
+                </button>
+                <div
+                  class="library-dropdown-menu hidden"
+                  id="library-species-menu"
+                  role="listbox"
+                  aria-label="Select Species"
+                ></div>
+                <select id="library-species-select" class="select-input library-sr-select" aria-label="Species">
+                  <option value="human">Human (Homo sapiens)</option>
+                  <option value="c_elegans">C. elegans (Caenorhabditis elegans)</option>
+                  <option value="drosophila">Drosophila (Drosophila melanogaster)</option>
+                  <option value="yeast">Yeast (Saccharomyces cerevisiae)</option>
+                  <option value="mouse">Mouse (Mus musculus)</option>
+                  <option value="arabidopsis">Arabidopsis (Arabidopsis thaliana)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Reference Genome Dropdown for Selected Species -->
+            <div class="library-field-group">
+              <div class="library-field-header">
+                <label class="library-field-label" for="library-ref-select">Reference Genome</label>
+                <span class="library-ref-status-badge" id="library-ref-status-badge">Active</span>
+              </div>
+              <div class="library-icon-dropdown" id="library-ref-dropdown">
+                <button
+                  type="button"
+                  class="library-dropdown-trigger"
+                  id="library-ref-btn"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-controls="library-ref-menu"
+                >
+                  <span class="library-organism-icon is-ref-icon" id="library-ref-icon" aria-hidden="true"></span>
+                  <span class="library-dropdown-text">
+                    <span class="library-dropdown-primary mono" id="library-ref-label">hg38</span>
+                    <span class="library-dropdown-secondary" id="library-ref-subtitle">GRCh38 (no-alt analysis set)</span>
+                  </span>
+                  <svg class="icon-svg library-dropdown-chevron" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                    <path fill="currentColor" d="M7 10l5 5 5-5H7z"/>
+                  </svg>
+                </button>
+                <div
+                  class="library-dropdown-menu hidden"
+                  id="library-ref-menu"
+                  role="listbox"
+                  aria-label="Select Reference Genome"
+                ></div>
+                <select id="library-ref-select" class="select-input library-sr-select" aria-label="Reference Genome">
+                  <option value="hg37">hg37</option>
+                  <option value="hg38">hg38</option>
+                  <option value="CHM13">CHM13</option>
+                </select>
+              </div>
+              <button
+                type="button"
+                class="library-set-ref-btn"
+                id="btn-library-set-ref"
+                title="Set the selected reference genome as the active browser reference FASTA"
+              >Set Reference Genome</button>
+            </div>
+          </div>
+
+          <!-- Track Library Filter Controls (Search Box + Type Pills) & Track Cards -->
+          <div class="library-catalog-section" id="library-catalog-section">
+            <div class="library-filter-bar" id="library-filter-bar">
+              <div class="library-search-wrap">
+                <svg class="icon-svg library-search-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                  <path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+                </svg>
+                <input
+                  type="text"
+                  id="library-search-input"
+                  class="text-input library-search-input"
+                  placeholder="Filter tracks by name or type..."
+                  aria-label="Filter library tracks"
+                  autocomplete="off"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
+                  spellcheck="false"
+                />
+                <button
+                  type="button"
+                  id="btn-clear-library-search"
+                  class="library-search-clear hidden"
+                  title="Clear filter text"
+                  aria-label="Clear filter text"
+                >&times;</button>
+              </div>
+
+              <div class="library-type-pills" id="library-type-pills" role="group" aria-label="Filter tracks by type">
+                <button type="button" class="library-type-pill is-active" data-library-type="all" aria-pressed="true">All</button>
+                <button type="button" class="library-type-pill" data-library-type="pangenome" aria-pressed="false">Pangenome</button>
+                <button type="button" class="library-type-pill" data-library-type="bigwig" aria-pressed="false">BigWig</button>
+                <button type="button" class="library-type-pill" data-library-type="vcf" aria-pressed="false">VCF</button>
+                <button type="button" class="library-type-pill" data-library-type="bed" aria-pressed="false">BED / Gene</button>
+                <button type="button" class="library-type-pill" data-library-type="bedpe" aria-pressed="false">BEDPE</button>
+                <button type="button" class="library-type-pill" data-library-type="seg" aria-pressed="false">SEG</button>
+                <button type="button" class="library-type-pill" data-library-type="bam" aria-pressed="false">BAM</button>
+              </div>
+            </div>
+
+            <div class="library-tracks-list" id="library-tracks-list" role="region" aria-label="Available Library Tracks"></div>
+
+            <div class="library-attribution-footer" id="library-ucsc-attribution">
+              <div class="library-attribution-title">
+                <svg class="icon-svg" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                  <path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/>
+                </svg>
+                <span>Data Attribution &mdash; UCSC Genome Browser</span>
+              </div>
+              <p class="library-attribution-text">
+                Gene / transcript annotations, HPRC &amp; HGSVC3 pangenome tracks, conservation (PHAST PhyloP &amp; PhastCons), and GC Percent tracks are provided courtesy of the
+                <a href="https://genome.ucsc.edu/index.html" target="_blank" rel="noopener noreferrer">UCSC Genome Browser Group</a>
+                (<code>hgdownload.soe.ucsc.edu</code>).
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="app-main" id="app-main">
+    <!-- Top Header & Controls -->
+    <header class="topbar" id="app-topbar">
+      <div class="brand-group" id="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <img src="/favicon.svg" width="28" height="28" alt="" style="display:block;" />
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <h1 class="brand-title">Spindle Genome Browser<sup class="brand-beta-badge" id="brand-beta-badge" title="Spindle is in beta: features and file formats may change">beta</sup></h1>
+          </div>
+          <p class="brand-subtitle" id="preset-subtitle">Loading dataset preset...</p>
+        </div>
+      </div>
+
+      <div class="telemetry-bar" id="telemetry-bar">
+        <button class="btn btn-ghost btn-icon-text" id="btn-toggle-track-library" type="button" title="Toggle Track Library sidebar (, or &lt;)" aria-expanded="false" aria-controls="track-library-pane">
+          <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9H9V9h10v2zm-4 4H9v-2h6v2zm4-8H9V5h10v2z"/>
+          </svg>
+          <span>Library</span>
+        </button>
+        <button class="btn btn-ghost btn-icon-text" id="btn-toggle-paths" type="button" title="Configure reference, BAM/CRAM, VCF, BED, and BigWig tracks" aria-expanded="false">
+          <svg class="icon-svg icon-tracks-closed" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M3 5h18v3H3V5zm0 5.5h18v3H3v-3zM3 16h18v3H3v-3z"/>
+          </svg>
+          <svg class="icon-svg icon-tracks-open hidden" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M3 5h18v3H3V5zm0 5.5h11v3H3v-3zM3 16h11v3H3v-3zm14.59 1.5L15 14.91 16.41 13.5 19 16.09 21.59 13.5 23 14.91 19 18.91l-1.41-1.41z"/>
+          </svg>
+          <span>Tracks</span>
+        </button>
+        <button class="btn btn-ghost btn-icon-text btn-has-tooltip hidden" id="btn-local-files" type="button" aria-describedby="local-files-tooltip">
+          <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2zm10 14H4V8h16v10z"/>
+          </svg>
+          <span id="local-files-label">Local Files</span>
+          <span class="btn-hover-tooltip" id="local-files-tooltip" role="tooltip">
+            <strong>Select both the file and its index together</strong> (e.g. <code>.bam</code> + <code>.bai</code>, <code>.cram</code> + <code>.crai</code>, <code>.vcf.gz</code> + <code>.tbi</code>, <code>.fa</code> + <code>.fai</code>). Files stay in your browser (zero upload).
+          </span>
+        </button>
+        <input id="local-files-input" type="file" multiple accept=".bam,.bai,.csi,.cram,.crai,.vcf,.bcf,.gz,.bgz,.tbi,.bed,.bed12,.bedpe,.seg,.cbs,.bb,.bigBed,.bigbed,.gff,.gff3,.gtf,.bw,.bigWig,.bigwig,.bedGraph,.wig,.fa,.fasta,.fai,.gzi,.2bit,.yaml,.yml" class="hidden" />
+        <button class="btn btn-ghost btn-icon-text hidden" id="btn-gcs-auth" type="button" title="Zero-registration GCS authentication using gcloud auth print-access-token">
+          <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/>
+          </svg>
+          <span id="gcs-auth-label">GCS Auth</span>
+        </button>
+        <button class="btn btn-ghost btn-icon-text hidden" id="btn-wasm-mode" type="button" title="Standalone in-browser Rust WebAssembly (wasm32) engine" aria-pressed="false">
+          <svg class="icon-svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+            <path fill="currentColor" d="M7 2v11h3v9l7-12h-4l4-8z"/>
+          </svg>
+          <span id="wasm-mode-label">WASM: Standalone</span>
+        </button>
+        <div class="snapshot-split-group" id="snapshot-split-group">
+          <button class="btn btn-ghost btn-icon-text snapshot-main-btn" id="btn-snapshot-png" type="button" title="Export high-DPI PNG snapshot of current genomic view">
+            <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path fill="currentColor" d="M9 3L7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.65 0-3 1.35-3 3s1.35 3 3 3 3-1.35 3-3-1.35-3-3-3z"/>
+            </svg>
+            <span id="snapshot-btn-label">Snapshot</span>
+            <span class="snapshot-fmt-tag mono" id="snapshot-fmt-tag">PNG</span>
+          </button>
+          <button
+            class="btn btn-ghost snapshot-dropdown-toggle"
+            id="btn-snapshot-format-toggle"
+            type="button"
+            title="Select snapshot export format (PNG or SVG)"
+            aria-label="Select snapshot export format"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            aria-controls="snapshot-format-menu"
+          >
+            <svg class="icon-svg snapshot-caret-svg" viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+              <path fill="currentColor" d="M7 10l5 5 5-5H7z"/>
+            </svg>
+          </button>
+          <div class="snapshot-format-menu hidden" id="snapshot-format-menu" role="menu" aria-label="Snapshot Export Format">
+            <button type="button" class="snapshot-format-item is-active" id="btn-snapshot-fmt-png" data-snapshot-format="png" role="menuitemradio" aria-checked="true">
+              <span class="snapshot-format-check" aria-hidden="true">&#10003;</span>
+              <span class="snapshot-format-text">
+                <span class="snapshot-format-name">PNG <span class="snapshot-format-ext mono">.png</span></span>
+                <span class="snapshot-format-desc">High-DPI raster image</span>
+              </span>
+            </button>
+            <button type="button" class="snapshot-format-item" id="btn-snapshot-fmt-svg" data-snapshot-format="svg" role="menuitemradio" aria-checked="false">
+              <span class="snapshot-format-check" aria-hidden="true">&#10003;</span>
+              <span class="snapshot-format-text">
+                <span class="snapshot-format-name">SVG <span class="snapshot-format-ext mono">.svg</span></span>
+                <span class="snapshot-format-desc">Editable vector graphics</span>
+              </span>
+            </button>
+          </div>
+        </div>
+        <button class="btn btn-ghost btn-icon-text" id="btn-batch-snapshot" type="button" title="Batch generate PNG or SVG snapshots and contact sheet (.zip) across multiple loci">
+          <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M1 5h2v14H1zm4 0h2v14H5zm17 0H10c-.55 0-1 .45-1 1v12c0 .55.45 1 1 1h12c.55 0 1-.45 1-1V6c0-.55-.45-1-1-1zM11 17l2.5-3.15L15.29 16l2.5-3.22L21 17H11z"/>
+          </svg>
+          <span>Batch</span>
+        </button>
+        <button class="btn btn-ghost btn-icon-text" id="btn-share-link" type="button" title="Copy stateless shareable URL capturing all tracks, settings, and bookmarks">
+          <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/>
+          </svg>
+          <span id="share-link-label">Share</span>
+        </button>
+        <button class="btn btn-ghost btn-icon-text" id="btn-theme" type="button" title="Toggle Dark / Light scientific theme (m)">
+          <svg class="icon-svg" id="theme-toggle-icon" data-icon="moon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/>
+          </svg>
+          <span id="theme-toggle-label">Dark Mode</span>
+        </button>
+        <button class="btn btn-ghost btn-icon-text" id="btn-toggle-sidebar" type="button" title="Toggle right inspector sidebar (. or &gt;)" aria-expanded="true" aria-controls="inspector-panel">
+          <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M3 3h18v18H3V3zm2 2v14h9V5H5zm11 0v14h3V5h-3z"/>
+          </svg>
+          <span id="sidebar-toggle-label">Hide Sidebar</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Toolbar -->
+    <section class="nav-toolbar">
+      <div
+        id="loading-status-square"
+        class="loading-status-square is-complete"
+        role="status"
+        aria-live="polite"
+        title="All tracks loaded"
+      >
+        <svg class="status-icon-spinner" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <circle class="spinner-track" cx="12" cy="12" r="8.5" fill="none" stroke-width="2.4"></circle>
+          <path class="spinner-head" d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" fill="none" stroke-width="2.4" stroke-linecap="round"></path>
+        </svg>
+        <svg class="status-icon-check" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"></circle>
+          <path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M8.3 12.3l2.4 2.4 5-5.2"></path>
+        </svg>
+      </div>
+      <div class="button-strip" role="group" aria-label="Locus History">
+        <button type="button" class="btn btn-icon" id="btn-history-back" title="Back to previous locus (Alt+Left)" aria-label="Back to previous locus" disabled>
+          <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
+          </svg>
+        </button>
+        <button type="button" class="btn btn-icon" id="btn-history-forward" title="Forward to next locus (Alt+Right)" aria-label="Forward to next locus" disabled>
+          <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8-8-8z"/>
+          </svg>
+        </button>
+      </div>
+
+      <form id="locus-form" class="locus-form" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+        <label class="control-label" for="locus-input">Search</label>
+        <div class="locus-input-wrap">
+          <input
+            id="locus-input"
+            class="text-input locus-input"
+            type="text"
+            value="chr20:10,002,130-10,002,360"
+            placeholder="chr20:10,002,130-10,002,360, gene, read, or motif:NGG"
+            autocomplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            data-bwignore="true"
+            data-form-type="other"
+            spellcheck="false"
+            aria-autocomplete="list"
+            aria-controls="locus-autocomplete"
+          />
+          <div id="locus-autocomplete" class="locus-autocomplete hidden" role="listbox" aria-label="Gene, BED feature, IUPAC motif, and local read suggestions"></div>
+        </div>
+        <button type="submit" class="btn btn-primary">Go</button>
+        <button type="button" class="btn btn-icon" id="btn-bookmark-current" title="Bookmark current locus in Bookmarks submenu (Shift+B)" aria-label="Bookmark current locus">
+          <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <path fill="currentColor" d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/>
+          </svg>
+        </button>
+      </form>
+
+      <div class="button-strip" role="group" aria-label="Pan and Zoom">
+        <button type="button" class="btn" id="btn-pan-left-fast" title="Pan left 50% (Shift + ←)">&laquo;</button>
+        <button type="button" class="btn" id="btn-pan-left" title="Pan left 20% (←)">&lsaquo;</button>
+        <button type="button" class="btn" id="btn-pan-right" title="Pan right 20% (→)">&rsaquo;</button>
+        <button type="button" class="btn" id="btn-pan-right-fast" title="Pan right 50% (Shift + →)">&raquo;</button>
+        <span class="divider-v"></span>
+        <button type="button" class="btn btn-icon" id="btn-zoom-in" title="Zoom in 2x (= or +)" aria-label="Zoom in 2x (= or +)">
+          <svg class="icon-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zm.5-7H9v2H7v1h2v2h1v-2h2V9h-2V7z"/>
+          </svg>
+        </button>
+        <button type="button" class="btn btn-icon" id="btn-zoom-out" title="Zoom out 2x (-)" aria-label="Zoom out 2x (-)">
+          <svg class="icon-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zM7 9h5v1H7V9z"/>
+          </svg>
+        </button>
+      </div>
+
+      <span class="divider-v"></span>
+
+      <div class="control-group">
+        <label class="control-label" for="contig-select">Contig</label>
+        <select id="contig-select" class="select-input select-contig"></select>
+      </div>
+
+      <div class="nav-region-span-indicator" id="toolbar-region-span" title="Current visible genomic window span (231 bp)">
+        <span class="control-label">Span</span>
+        <span class="nav-region-span-value mono" id="toolbar-region-span-value">231 bp</span>
+      </div>
+
+      <button
+        type="button"
+        class="btn btn-icon-text btn-split-view"
+        id="btn-split-view"
+        title="Add a side-by-side Split-Screen locus pane (up to 4 panes · Ctrl+\)"
+        aria-label="Add split-screen locus pane"
+      >
+        <svg class="icon-svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+          <path fill="currentColor" d="M3 4h18a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm1 2v12h7V6H4zm9 0v12h7V6h-7zm2.5 5H17v-1.5h1.5V11H20v1.5h-1.5V14H17v-1.5h-1.5V11z"/>
+        </svg>
+        <span>Split</span>
+        <span class="split-count-badge mono hidden" id="split-pane-count-badge">1</span>
+      </button>
+
+      <div class="sv-view-toolbar-group hidden" id="sv-view-toolbar-group" role="group" aria-label="Split-Screen SV View controls">
+        <button
+          type="button"
+          class="btn btn-icon-text btn-sv-view"
+          id="btn-sv-view"
+          title="SV View: lock shared reads across split panes in matching row order, draw straight breakend connectors, and dim/hide normal reads"
+          aria-pressed="false"
+        >
+          <svg class="icon-svg" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            <rect x="1" y="3" width="4.5" height="2" rx="0.5" fill="currentColor"/>
+            <rect x="10.5" y="3" width="4.5" height="2" rx="0.5" fill="currentColor"/>
+            <rect x="5.5" y="3.5" width="5" height="1" fill="currentColor" opacity="0.75"/>
+            <rect x="1" y="7" width="4.5" height="2" rx="0.5" fill="currentColor"/>
+            <rect x="10.5" y="7" width="4.5" height="2" rx="0.5" fill="currentColor"/>
+            <rect x="5.5" y="7.5" width="5" height="1" fill="currentColor" opacity="0.75"/>
+            <rect x="1" y="11" width="4.5" height="2" rx="0.5" fill="currentColor"/>
+            <rect x="10.5" y="11" width="4.5" height="2" rx="0.5" fill="currentColor"/>
+            <rect x="5.5" y="11.5" width="5" height="1" fill="currentColor" opacity="0.75"/>
+          </svg>
+          <span>SV View</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-icon-text btn-sv-normal-mode hidden"
+          id="btn-sv-normal-mode"
+          title="Click to toggle normal/concordant reads between Dim and Hide while SV View is active"
+        >Dim Normal</button>
+      </div>
+    </section>
+
+    <!-- Benchmark review bar: shown when a loaded VCF carries FORMAT/BD (TP / FP / FN) labels -->
+    <section class="bench-review-bar hidden" id="bench-review-bar" aria-label="Benchmark review: step through TP, FP and FN sites"></section>
+
+    <!-- Collapsible Tracks Configuration Drawer -->
+    <section class="paths-drawer" id="paths-drawer" aria-hidden="true">
+      <div class="tracks-editor">
+        <!-- Preset & YAML Configuration Loader & Optional Meta Subtitle -->
+        <div class="tracks-yaml-bar">
+          <div class="tracks-preset-row">
+            <label class="tracks-group-title" for="preset-select">Dataset Preset</label>
+            <select id="preset-select" class="select-input tracks-preset-select"></select>
+          </div>
+          <div class="tracks-yaml-controls">
+            <span class="tracks-group-title">
+              YAML Config <span class="tracks-req-hint">(supports optional <code>meta.subtitle</code>)</span>
+            </span>
+            <label class="btn btn-xs btn-icon-text yaml-file-label" for="yaml-file-input" title="Load tracks from a local .yaml or .yml file">
+              <svg class="icon-svg" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                <path fill="currentColor" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-5.5-6v4h-1v-4H9l3-3 3 3h-2.5z"/>
+              </svg>
+              <span>Load YAML File&hellip;</span>
+            </label>
+            <button type="button" class="btn btn-xs btn-icon-text hidden" id="btn-drawer-local-files" title="Select local .bam + .bai, .cram + .crai, .vcf.gz + .tbi, .fa + .fai, .bed, or .bw files from your computer (parsed in-browser via Rust WASM)">
+              <svg class="icon-svg" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                <path fill="currentColor" d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2zm10 14H4V8h16v10z"/>
+              </svg>
+              <span>Open Local Files (.bam/.bai, .vcf.gz/.tbi)&hellip;</span>
+            </button>
+            <input id="yaml-file-input" type="file" accept=".yaml,.yml,text/yaml,application/x-yaml" class="hidden" />
+            <div class="yaml-uri-group">
+              <input
+                id="yaml-uri-input"
+                class="text-input mono-input yaml-uri-input"
+                type="text"
+                placeholder="gs:// or s3://bucket/path/to/tracks.yaml or local path"
+                autocomplete="off"
+                data-1p-ignore="true"
+                data-lpignore="true"
+                data-bwignore="true"
+                data-form-type="other"
+                spellcheck="false"
+              />
+              <button type="button" class="btn btn-xs" id="btn-load-yaml-uri" title="Load YAML configuration from gs://, s3://, or path">Load YAML</button>
+              <button type="button" class="btn btn-xs" id="btn-export-yaml" title="Download current tracks and meta.subtitle as YAML">Export YAML</button>
+            </div>
+          </div>
+          <div class="tracks-meta-row">
+            <label class="control-label" for="meta-subtitle-input">Subtitle (<code>meta.subtitle</code>)</label>
+            <input
+              id="meta-subtitle-input"
+              class="text-input meta-subtitle-input"
+              type="text"
+              placeholder="Optional subtitle displayed in the header..."
+              autocomplete="off"
+              data-1p-ignore="true"
+              data-lpignore="true"
+              data-bwignore="true"
+              data-form-type="other"
+              spellcheck="false"
+            />
+          </div>
+        </div>
+
+        <!-- Fixed Spot for Reference FASTA -->
+        <div class="tracks-group tracks-group-ref">
+          <div class="tracks-group-header">
+            <label class="tracks-group-title" for="fasta-uri-input">
+              Reference FASTA <span class="tracks-req-hint">(requires <code>.fai</code>)</span>
+            </label>
+            <span class="tracks-ref-header-badges">
+              <span id="ref-assembly-badge" class="track-ref-badge is-ref-fasta-badge hidden" title="Inferred reference genome assembly"></span>
+              <span id="fasta-load-status" class="track-load-status is-empty" role="status" aria-hidden="true"></span>
+            </span>
+          </div>
+          <input
+            id="fasta-uri-input"
+            class="text-input mono-input"
+            type="text"
+            placeholder="gs:// or s3://bucket/path/to/reference.fa"
+            autocomplete="off"
+            data-1p-ignore="true"
+            data-lpignore="true"
+            data-bwignore="true"
+            data-form-type="other"
+            spellcheck="false"
+          />
+        </div>
+
+        <!-- Unified Ordered & Draggable Tracks List -->
+        <div class="tracks-group">
+          <div class="tracks-group-header">
+            <span class="tracks-group-title">
+              Tracks <span class="tracks-req-hint">(drag <code>&#8942;&#8942;</code> to reorder &middot; click the gear button on any row to configure in the right <strong>Config</strong> tab)</span>
+            </span>
+            <button type="button" class="btn btn-xs btn-icon-text btn-clear-tracks" id="btn-clear-tracks" title="Remove all tracks while keeping the Reference FASTA">
+              <svg class="icon-svg" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                <path fill="currentColor" d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM8 9h8v10H8V9zm7.5-5l-1-1h-5l-1 1H5v2h14V4h-3.5z"/>
+              </svg>
+              <span>Clear All Tracks</span>
+            </button>
+          </div>
+          <div id="unified-tracks-rows" class="track-rows-list unified-tracks-list"></div>
+        </div>
+
+        <div class="tracks-drawer-footer">
+          <span class="tracks-drawer-hint">Provide <code>gs://</code>, <code>s3://</code>, or <code>https://</code> paths (<code>.bam</code>, <code>.cram</code>, <code>.vcf.gz</code>, <code>.bcf</code>, <code>.bed.gz</code>, <code>.bb</code>, <code>.bedpe.gz</code>, <code>.seg</code>, <code>.bw</code>); tracks load automatically when you finish editing.</span>
+          <button type="button" class="btn btn-icon-text" id="btn-close-tracks-drawer" title="Close Tracks panel (t)">
+            <svg class="icon-svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path fill="currentColor" d="M7.41 15.41L12 10.83l4.59 4.58L18 14l-6-6-6 6 1.41 1.41z"/>
+            </svg>
+            <span>Close Tracks</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <div id="motif-spotlight-banner" class="read-spotlight-banner motif-spotlight-banner hidden" role="status" aria-live="polite"></div>
+    <div id="read-spotlight-banner" class="read-spotlight-banner hidden" role="status" aria-live="polite"></div>
+    <div id="variant-support-banner" class="read-spotlight-banner hidden" role="status" aria-live="polite"></div>
+    <div id="local-files-banner" class="local-files-banner hidden" role="region" aria-label="Local Files Status"></div>
+    <div id="warning-banner" class="warning-banner hidden"></div>
+
+    <!-- Main Workspace: Synchronized Canvas Tracks + Inspector Sidebar -->
+    <main class="workspace-grid" id="workspace-grid">
+      <div class="tracks-column" id="tracks-column">
+        <svg id="cross-pane-bridges-svg" class="cross-pane-bridges-svg hidden" aria-hidden="true"></svg>
+        <div class="locus-panes-container" id="locus-panes-container">
+          <div class="locus-pane is-active-pane" id="locus-pane-0" data-pane-id="pane-1" data-pane-index="0">
+            <div class="locus-pane-header hidden" id="locus-pane-header-0">
+              <span class="pane-focus-badge mono" title="Click pane to focus toolbar &amp; keyboard controls">#1</span>
+              <form class="pane-locus-form" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+                <input
+                  type="text"
+                  class="text-input mono-input pane-locus-input"
+                  value="chr20:10,002,130-10,002,360"
+                  aria-label="Pane 1 genomic locus"
+                  autocomplete="off"
+                  data-1p-ignore="true"
+                  data-lpignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
+                  spellcheck="false"
+                />
+                <button type="submit" class="btn-pane-go" title="Navigate this pane">Go</button>
+              </form>
+              <span class="pane-span-pill mono">231 bp</span>
+              <span class="pane-loading-dot hidden" title="Loading region..."></span>
+              <button type="button" class="btn-pane-close" title="Close this split pane" aria-label="Close split pane">&times;</button>
+            </div>
+
+            <!-- Fixed Header Canvas (Chromosome Ideogram, Coordinate Ruler, Reference Sequence + 3-Frame Translation) -->
+            <div class="track-panel track-panel-top" id="overview-track-panel">
+              <canvas id="overview-canvas" class="browser-canvas"></canvas>
+            </div>
+
+            <!-- Scrollable Tracks Area (Coverage, VCF, BED, BigWig, and BAM/CRAM Alignment Pileup Tracks in Configured Order) -->
+            <div class="track-panel track-panel-pileup">
+              <div class="pileup-scroll-container" id="pileup-scroll-container">
+                <div id="bam-sticky-headers-layer" class="bam-sticky-headers-layer"></div>
+                <canvas id="pileup-canvas" class="browser-canvas"></canvas>
+              </div>
+              <canvas id="pileup-tooltip-canvas" class="browser-canvas pileup-tooltip-canvas" aria-hidden="true"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Inspector & Bookmarks Sidebar -->
+      <aside class="inspector-panel is-open" id="inspector-panel" aria-label="Inspector and Configuration Sidebar" aria-hidden="false">
+        <div class="inspector-panel-inner">
+          <!-- Sidebar Submenu Toolbar -->
+        <div class="sidebar-submenu-toolbar" role="tablist" aria-label="Sidebar Submenus">
+          <button
+            type="button"
+            class="sidebar-submenu-tab is-active"
+            id="sidebar-tab-inspector"
+            data-pane="inspector"
+            role="tab"
+            aria-selected="true"
+            aria-controls="sidebar-pane-inspector"
+          >
+            <svg class="icon-svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path fill="currentColor" d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/>
+            </svg>
+            <span>Inspector</span>
+          </button>
+          <button
+            type="button"
+            class="sidebar-submenu-tab"
+            id="sidebar-tab-tracks"
+            data-pane="tracks"
+            role="tab"
+            aria-selected="false"
+            aria-controls="sidebar-pane-tracks"
+            title="Configure per-track display, coloring, grouping, sorting, and height settings"
+          >
+            <svg class="icon-svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/>
+              <path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
+            </svg>
+            <span>Config</span>
+          </button>
+          <button
+            type="button"
+            class="sidebar-submenu-tab"
+            id="sidebar-tab-bookmarks"
+            data-pane="bookmarks"
+            role="tab"
+            aria-selected="false"
+            aria-controls="sidebar-pane-bookmarks"
+          >
+            <svg class="icon-svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <path fill="currentColor" d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/>
+            </svg>
+            <span>Bookmarks</span>
+            <span class="sidebar-tab-badge" id="bookmarks-count-badge">0</span>
+          </button>
+        </div>
+
+        <!-- Submenu 1: Descriptive Inspector Pane -->
+        <div id="sidebar-pane-inspector" class="sidebar-pane" role="tabpanel" aria-labelledby="sidebar-tab-inspector">
+          <div class="inspector-section">
+            <div class="inspector-heading-row">
+              <h2 class="inspector-heading">Cursor &amp; Locus</h2>
+              <span id="cursor-source-badge" class="cursor-source-badge hidden" title="Source of the current Cursor &amp; Locus readout"></span>
+            </div>
+            <div id="cursor-readout" class="kv-grid">
+              <div class="kv-row"><span class="kv-key">Coordinate</span><span class="kv-val mono" id="insp-coord">—</span></div>
+              <div class="kv-row"><span class="kv-key">Reference Base</span><span class="kv-val mono" id="insp-ref-base">—</span></div>
+              <div class="kv-row kv-row-alleles"><span class="kv-key">Base @ Cursor</span><div class="kv-val mono insp-base-cells-container" id="insp-base-qual">—</div></div>
+              <div class="kv-row-stack" id="insp-depth-stack">
+                <div class="kv-row"><span class="kv-key">Coverage Depth</span><span class="kv-val mono" id="insp-depth">—</span></div>
+                <div class="indel-scroll-box insp-depth-box hidden" id="insp-depth-box"></div>
+              </div>
+              <div class="kv-row kv-row-alleles"><span class="kv-key">Allele Counts</span><div class="kv-val mono insp-alleles-container" id="insp-alleles">—</div></div>
+              <div class="kv-row kv-row-read-name"><span class="kv-key">Read Name</span><span class="kv-val mono insp-read-name-val" id="insp-read-name">—</span></div>
+            </div>
+          </div>
+
+          <div class="inspector-section">
+            <div class="inspector-heading-row">
+              <h2 class="inspector-heading">Selected Feature</h2>
+              <div class="selection-pin-controls">
+                <span id="selection-pin-badge" class="pin-status-badge hidden">Pinned</span>
+                <button type="button" id="btn-unpin-selection" class="btn-unpin hidden" title="Unpin selection (Esc)">Unpin &times;</button>
+              </div>
+            </div>
+            <div id="selection-details" class="selection-card">
+              <p class="empty-hint">Hover or click any read alignment, VCF variant, BED interval, or BigWig signal on the canvas to inspect its details. Click to pin.</p>
+            </div>
+          </div>
+
+          <div class="inspector-section">
+            <h2 class="inspector-heading">Variants in Window (<span id="sidebar-variant-count">0</span>)</h2>
+            <div id="variants-list" class="variants-list"></div>
+          </div>
+        </div>
+
+        <!-- Submenu 2: Track Settings Pane -->
+        <div id="sidebar-pane-tracks" class="sidebar-pane hidden" role="tabpanel" aria-labelledby="sidebar-tab-tracks"></div>
+
+        <!-- Submenu 3: Bookmarks Pane -->
+        <div id="sidebar-pane-bookmarks" class="sidebar-pane hidden" role="tabpanel" aria-labelledby="sidebar-tab-bookmarks">
+          <div class="inspector-section">
+            <h2 class="inspector-heading">Bookmark Current Locus</h2>
+            <span class="mono bookmark-locus-pill" id="bookmark-current-locus-preview">chr20:10,002,130-10,002,360</span>
+            <form id="bookmark-add-form" class="bookmark-add-form" autocomplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+              <input
+                type="text"
+                id="bookmark-name-input"
+                class="text-input bookmark-name-input"
+                placeholder="Bookmark name (e.g. JAG1 Exon 4)..."
+                autocomplete="off"
+                data-1p-ignore="true"
+                data-lpignore="true"
+                data-bwignore="true"
+                data-form-type="other"
+                spellcheck="false"
+              />
+              <button type="submit" class="btn btn-primary btn-xs" id="btn-save-bookmark">Save</button>
+            </form>
+          </div>
+
+          <div class="inspector-section">
+            <div class="inspector-heading-row">
+              <h2 class="inspector-heading">Saved Bookmarks</h2>
+              <span class="bookmark-subhint">Keys [ / ] to step &middot; Double-click to rename</span>
+            </div>
+            <div id="bookmarks-list" class="bookmarks-list"></div>
+          </div>
+        </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Lower-Left Spindle Version & Info / Telemetry Inspector -->
+    <div class="debug-inspector-widget" id="debug-inspector-widget">
+      <div class="debug-inspector-popover hidden" id="debug-inspector-popover" role="dialog" aria-label="Spindle Genome Browser v0.1.0 Info">
+        <div class="debug-popover-header">
+          <span class="debug-popover-title" id="debug-popover-title">Spindle Genome Browser v0.1.0 Info</span>
+          <button type="button" class="btn-debug-close" id="btn-debug-close" title="Close Info Inspector" aria-label="Close Info Inspector">&times;</button>
+        </div>
+        <div class="debug-popover-body">
+          <div class="debug-section-title">Cloud / Local Range I/O</div>
+          <div class="kv-grid">
+            <div class="kv-row"><span class="kv-key">Latency</span><span class="kv-val mono" id="stat-latency">—</span></div>
+            <div class="kv-row"><span class="kv-key">Range Reads</span><span class="kv-val mono" id="stat-rpcs">—</span></div>
+            <div class="kv-row"><span class="kv-key">Bytes Read</span><span class="kv-val mono" id="stat-bytes">—</span></div>
+            <div class="kv-row"><span class="kv-key">Index Cache</span><span class="kv-val mono" id="stat-cache">—</span></div>
+            <div class="kv-row"><span class="kv-key">Overscan Buffer</span><span class="kv-val mono" id="stat-buffer-range">—</span></div>
+          </div>
+          <div class="debug-section-divider"></div>
+          <div class="debug-section-title">Viewport &amp; Loaded Features</div>
+          <div class="kv-grid">
+            <div class="kv-row"><span class="kv-key">Visible Window</span><span class="kv-val mono" id="window-size-badge">181 bp</span></div>
+            <div class="kv-row"><span class="kv-key">Alignments</span><span class="kv-val mono" id="reads-count-badge">0 reads</span></div>
+            <div class="kv-row"><span class="kv-key">VCF Variants</span><span class="kv-val mono" id="variants-count-badge">0 variants</span></div>
+            <div class="kv-row"><span class="kv-key">BED Features</span><span class="kv-val mono" id="beds-count-badge">0 BED regions</span></div>
+            <div class="kv-row"><span class="kv-key">BigWig Signal</span><span class="kv-val mono" id="bigwigs-count-badge">0 BigWig</span></div>
+          </div>
+          <div class="debug-section-divider"></div>
+          <button
+            type="button"
+            class="debug-shortcuts-btn"
+            id="btn-keyboard-shortcuts"
+            title="Keyboard shortcuts (?)"
+            aria-label="Keyboard shortcuts (?)"
+          >
+            <span class="debug-shortcuts-btn-left">
+              <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path fill="currentColor" d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/>
+              </svg>
+              <span>Keyboard Shortcuts</span>
+            </span>
+            <kbd class="kbd-key">?</kbd>
+          </button>
+          <button
+            type="button"
+            class="debug-shortcuts-btn debug-license-btn"
+            id="btn-license"
+            title="License and open-source notices"
+            aria-label="License and open-source notices"
+          >
+            <span class="debug-shortcuts-btn-left">
+              <svg class="icon-svg" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                <path fill="currentColor" d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+              </svg>
+              <span>License</span>
+            </span>
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="btn-debug-toggle"
+        id="btn-debug-toggle"
+        title="Toggle Spindle Genome Browser v0.1.0 Info &amp; Telemetry (d)"
+        aria-expanded="false"
+        aria-controls="debug-inspector-popover"
+      >
+        <span class="debug-toggle-version mono" id="debug-toggle-version">v0.1.0</span>
+        <span class="debug-toggle-summary mono" id="debug-toggle-summary">—</span>
+      </button>
+    </div>
+    </div>
+
+    <div id="track-context-menu" class="track-context-menu hidden" role="menu" aria-label="Track Settings"></div>
+
+    <!-- Batch Snapshot Configuration & Progress Modal -->
+    <div id="batch-snapshot-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="batch-snapshot-modal-title">
+      <div class="modal-card batch-modal-card">
+        <div class="modal-header">
+          <div class="modal-title-row">
+            <svg class="icon-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="currentColor" d="M1 5h2v14H1zm4 0h2v14H5zm17 0H10c-.55 0-1 .45-1 1v12c0 .55.45 1 1 1h12c.55 0 1-.45 1-1V6c0-.55-.45-1-1-1zM11 17l2.5-3.15L15.29 16l2.5-3.22L21 17H11z"/>
+            </svg>
+            <h2 id="batch-snapshot-modal-title" class="modal-title">Batch Snapshot Generator</h2>
+            <span class="shortcuts-version-pill mono" id="batch-modal-count-pill">0 loci</span>
+          </div>
+          <button type="button" class="btn-modal-close" id="btn-batch-modal-close" aria-label="Close Batch Snapshot dialog">&times;</button>
+        </div>
+        <div class="modal-body batch-modal-body">
+          <p class="modal-desc">
+            Navigate across a list of genomic loci, capture high-DPI PNG or scalable vector SVG snapshots of all active tracks, and download a <code>.zip</code> archive with an interactive <code>index.html</code> contact sheet gallery.
+          </p>
+
+          <!-- Upload & Quick-Populate Toolbar -->
+          <div class="batch-source-bar">
+            <div class="batch-source-actions">
+              <label class="btn btn-xs btn-icon-text batch-upload-label" for="batch-file-input" title="Upload a .vcf, .vcf.gz, .bed, .bed.gz, .tsv, or .txt file">
+                <svg class="icon-svg" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+                  <path fill="currentColor" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-5.5-6v4h-1v-4H9l3-3 3 3h-2.5z"/>
+                </svg>
+                <span>Upload VCF / BED / Loci File&hellip;</span>
+              </label>
+              <input id="batch-file-input" type="file" accept=".vcf,.gz,.bgz,.bed,.bed12,.tsv,.txt,.csv" class="hidden" />
+              <button type="button" class="btn btn-xs" id="btn-batch-load-bookmarks" title="Load all saved bookmarks into the batch list">Load Bookmarks</button>
+              <button type="button" class="btn btn-xs" id="btn-batch-add-current" title="Append current genomic region to the batch list">+ Current View</button>
+              <button type="button" class="btn btn-xs btn-ghost" id="btn-batch-clear" title="Clear loci list">Clear</button>
+            </div>
+            <span id="batch-file-status" class="batch-file-status mono hidden"></span>
+          </div>
+
+          <!-- Export Format, Window Width & BED Override Controls -->
+          <div class="batch-config-grid">
+            <div class="batch-config-block">
+              <div class="batch-config-row-inline">
+                <div class="batch-format-control-group">
+                  <span class="control-label" id="batch-format-label">Export Format</span>
+                  <div class="batch-format-options" id="batch-format-group" role="group" aria-labelledby="batch-format-label">
+                    <button type="button" class="btn btn-xs batch-format-btn is-active" id="btn-batch-fmt-png" data-batch-format="png" aria-pressed="true" title="Export high-DPI raster PNG images (.png)">PNG (.png)</button>
+                    <button type="button" class="btn btn-xs batch-format-btn" id="btn-batch-fmt-svg" data-batch-format="svg" aria-pressed="false" title="Export editable vector SVG figures (.svg)">SVG (.svg)</button>
+                    <button type="button" class="btn btn-xs batch-format-btn" id="btn-batch-fmt-both" data-batch-format="both" aria-pressed="false" title="Export both PNG and SVG files for each locus">PNG + SVG</button>
+                  </div>
+                </div>
+                <span class="batch-config-hint" id="batch-format-hint">High-DPI raster PNG images</span>
+              </div>
+            </div>
+
+            <div class="batch-config-block">
+              <div class="batch-config-label-row">
+                <label class="control-label" for="batch-default-width-input">Default Window Width (bp)</label>
+                <span class="batch-config-hint">Used for single-base coordinates &amp; VCF variants</span>
+              </div>
+              <div class="batch-width-controls-row">
+                <input
+                  id="batch-default-width-input"
+                  type="number"
+                  class="text-input mono-input batch-number-input"
+                  min="20"
+                  max="10000000"
+                  step="10"
+                  value="200"
+                />
+                <div class="batch-width-presets" role="group" aria-label="Window Width Presets">
+                  <button type="button" class="btn btn-xs batch-width-preset-btn" data-batch-width="100">100 bp</button>
+                  <button type="button" class="btn btn-xs batch-width-preset-btn is-active" data-batch-width="200">200 bp</button>
+                  <button type="button" class="btn btn-xs batch-width-preset-btn" data-batch-width="500">500 bp</button>
+                  <button type="button" class="btn btn-xs batch-width-preset-btn" data-batch-width="1000">1 kb</button>
+                  <button type="button" class="btn btn-xs batch-width-preset-btn" data-batch-width="5000">5 kb</button>
+                  <button type="button" class="btn btn-xs batch-width-preset-btn" data-batch-width="current" title="Use the current browser viewport span">Current Span</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="batch-config-block">
+              <div class="batch-config-row-inline">
+                <label class="batch-checkbox-label" for="batch-bed-override-checkbox">
+                  <input type="checkbox" id="batch-bed-override-checkbox" checked />
+                  <span>BED &amp; region intervals control window width (override default)</span>
+                </label>
+                <div class="batch-pad-group" title="Optional flanking base pairs added to each side of BED / region intervals">
+                  <label class="control-label" for="batch-interval-pad-input">Flank &plusmn; bp</label>
+                  <input
+                    id="batch-interval-pad-input"
+                    type="number"
+                    class="text-input mono-input batch-pad-input"
+                    min="0"
+                    max="1000000"
+                    step="10"
+                    value="0"
+                  />
+                </div>
+              </div>
+              <div class="batch-config-row-inline batch-config-secondary-row">
+                <label class="batch-checkbox-label" for="batch-expand-insertions-checkbox" title="Before each snapshot, expand insertions seen in 2 or more reads within 10 bp of the locus so the inserted bases are drawn. Your own expanded insertions are restored afterwards.">
+                  <input type="checkbox" id="batch-expand-insertions-checkbox" checked />
+                  <span>Expand nearby insertions (within 10 bp of each locus)</span>
+                </label>
+              </div>
+              <div class="batch-config-row-inline batch-config-secondary-row">
+                <label class="batch-checkbox-label" for="batch-highlight-support-checkbox" title="For each single-position or VCF locus, find the variant at that position and dim the reads that do not support it, as double-clicking the variant does. Loci with no matching variant are drawn as normal.">
+                  <input type="checkbox" id="batch-highlight-support-checkbox" checked />
+                  <span>Highlight reads supporting the variant at each locus</span>
+                </label>
+              </div>
+              <div class="batch-config-row-inline batch-config-secondary-row">
+                <label class="batch-checkbox-label" for="batch-include-gallery-checkbox">
+                  <input type="checkbox" id="batch-include-gallery-checkbox" checked />
+                  <span>Include interactive <code>index.html</code> contact sheet gallery in <code>.zip</code></span>
+                </label>
+                <div class="batch-pad-group" title="Maximum number of loci to capture in a single batch run (up to 500)">
+                  <label class="control-label" for="batch-max-loci-input">Max Loci</label>
+                  <input
+                    id="batch-max-loci-input"
+                    type="number"
+                    class="text-input mono-input batch-pad-input"
+                    min="1"
+                    max="500"
+                    step="10"
+                    value="200"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Multi-Format Loci Input Textarea -->
+          <div class="batch-textarea-section">
+            <div class="batch-textarea-header">
+              <label class="control-label" for="batch-loci-textarea">
+                Genomic Loci / BED Lines / VCF Records <span class="tracks-req-hint">(one per line &middot; validated live)</span>
+              </label>
+              <span class="batch-format-badges">
+                <span class="batch-fmt-pill">chr:pos</span>
+                <span class="batch-fmt-pill">chr:start-end</span>
+                <span class="batch-fmt-pill">BED (0-based)</span>
+                <span class="batch-fmt-pill">VCF (CHROM POS ID REF ALT)</span>
+              </span>
+            </div>
+            <textarea
+              id="batch-loci-textarea"
+              class="text-input mono-input batch-loci-textarea"
+              rows="6"
+              spellcheck="false"
+              placeholder="chr20:10,002,245&#10;chr20:10,002,130-10,002,360  JAG1_Exon4&#10;chr20	10002130	10002360	BED_Interval_1&#10;chr20	10002245	rs123	A	G	60	PASS	DP=42"
+            ></textarea>
+          </div>
+
+          <!-- Live Validation Status & Resolved Preview -->
+          <div class="batch-validation-panel" id="batch-validation-panel">
+            <div class="batch-validation-summary" id="batch-validation-summary">
+              Enter or upload coordinates above to validate and preview resolved capture windows.
+            </div>
+            <div class="batch-validation-errors hidden" id="batch-validation-errors" role="alert"></div>
+            <div class="batch-validation-preview hidden" id="batch-validation-preview"></div>
+          </div>
+
+          <!-- Live Progress Bar (shown during batch capture) -->
+          <div class="batch-progress-section hidden" id="batch-progress-section" role="status" aria-live="polite">
+            <div class="batch-progress-header">
+              <span class="batch-progress-status mono" id="batch-progress-status">Preparing batch capture&hellip;</span>
+              <span class="batch-progress-eta mono" id="batch-progress-eta">0%</span>
+            </div>
+            <div class="batch-progress-track">
+              <div class="batch-progress-fill" id="batch-progress-fill" style="width: 0%;"></div>
+            </div>
+            <div class="batch-progress-subtext mono" id="batch-progress-subtext"></div>
+          </div>
+        </div>
+
+        <div class="modal-footer batch-modal-footer">
+          <span class="batch-footer-hint mono" id="batch-footer-hint">Original viewport will be restored after batch capture completes.</span>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost hidden" id="btn-batch-cancel-run">Stop &amp; Save Partial (.zip)</button>
+            <button type="button" class="btn btn-ghost" id="btn-batch-modal-cancel">Close</button>
+            <button type="button" class="btn btn-primary btn-icon-text batch-start-btn" id="btn-batch-start" disabled>
+              <svg class="icon-svg" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <path fill="currentColor" d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/>
+              </svg>
+              <span id="btn-batch-start-label">Generate Batch</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Zero-Registration GCS Authentication Modal -->
+    <div id="gcs-auth-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gcs-auth-modal-title">
+      <div class="modal-card gcs-auth-card">
+        <div class="modal-header">
+          <div class="modal-title-row">
+            <svg class="icon-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="currentColor" d="M12.65 10C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H17v4h4v-4h2v-4H12.65zM7 14c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/>
+            </svg>
+            <h2 id="gcs-auth-modal-title" class="modal-title">Zero-Registration GCS Authentication</h2>
+          </div>
+          <button type="button" class="btn-modal-close" id="btn-gcs-auth-close" aria-label="Close GCS Auth dialog">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-desc">
+            Authenticate private <code>gs://</code> buckets directly from your browser without registering an OAuth Client ID. Run the command below in your terminal and paste the temporary Bearer token (~1 hour lifetime):
+          </p>
+          <div class="gcs-cmd-box">
+            <code class="mono" id="gcs-gcloud-cmd">gcloud auth print-access-token</code>
+            <button type="button" class="btn btn-xs" id="btn-copy-gcloud-cmd" title="Copy command to clipboard">Copy</button>
+          </div>
+          <label class="control-label gcs-token-label" for="gcs-token-input">Access Token (<code>ya29....</code>)</label>
+          <div class="gcs-token-input-row">
+            <input
+              id="gcs-token-input"
+              type="password"
+              class="text-input mono-input gcs-token-input"
+              placeholder="Paste token from gcloud auth print-access-token..."
+              autocomplete="off"
+              data-1p-ignore="true"
+              data-lpignore="true"
+              data-bwignore="true"
+              data-form-type="other"
+              spellcheck="false"
+            />
+            <button type="button" class="btn btn-xs" id="btn-toggle-gcs-token-vis" title="Show or hide token">Show</button>
+          </div>
+          <div class="gcs-auth-status-row" id="gcs-auth-status-row">
+            <span class="gcs-auth-status-pill" id="gcs-auth-status-pill">No token configured (public buckets work without a token)</span>
+          </div>
+          <details class="gcs-cors-details">
+            <summary>Standalone WebAssembly CORS setup for private <code>gs://</code> buckets</summary>
+            <p class="gcs-cors-hint">
+              When running in standalone in-browser WebAssembly mode, your browser sends direct <code>Range</code> and <code>Authorization</code> requests to <code>https://storage.googleapis.com</code>. Ensure your bucket's CORS policy allows <code>Range</code> and <code>Authorization</code> response/request headers:
+            </p>
+            <pre class="gcs-cors-pre mono">[{"origin":["*"],"method":["GET","HEAD","OPTIONS"],"responseHeader":["Content-Type","Content-Length","Content-Range","Accept-Ranges","Range","Authorization"],"maxAgeSeconds":3600}]</pre>
+          </details>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="btn-gcs-token-clear">Clear Token</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost" id="btn-gcs-token-cancel">Cancel</button>
+            <button type="button" class="btn btn-primary" id="btn-gcs-token-save">Save &amp; Apply Token</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- License and Open-Source Notices Modal -->
+    <div id="license-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="license-modal-title">
+      <div class="modal-card license-modal-card">
+        <div class="modal-header">
+          <div class="modal-title-row">
+            <svg class="icon-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="currentColor" d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/>
+            </svg>
+            <h2 id="license-modal-title" class="modal-title">License</h2>
+            <span class="shortcuts-version-pill mono" id="license-version-pill">Spindle v0.1.0</span>
+          </div>
+          <button type="button" class="btn-modal-close" id="btn-license-close" aria-label="Close License dialog">&times;</button>
+        </div>
+        <div class="modal-body license-modal-body">
+          <section class="license-section">
+            <h3 class="license-section-title">Spindle Genome Browser</h3>
+            <p class="license-text">Copyright 2026 Google LLC</p>
+            <p class="license-text">
+              Licensed under the Apache License, Version 2.0 (the "License"); you may not use this
+              software except in compliance with the License. You may obtain a copy of the License at
+              <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener noreferrer">https://www.apache.org/licenses/LICENSE-2.0</a>.
+            </p>
+            <p class="license-text">
+              Unless required by applicable law or agreed to in writing, software distributed under the
+              License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+              either express or implied. See the License for the specific language governing permissions
+              and limitations under the License.
+            </p>
+          </section>
+          <section class="license-section">
+            <h3 class="license-section-title">Open-source libraries</h3>
+            <p class="license-text">
+              Spindle is built on these libraries. Each is used under its own license. Select a
+              library to read its copyright and license text.
+            </p>
+            <div class="license-table" id="license-notices" aria-live="polite">
+              <div class="license-table-note">Loading the library list&hellip;</div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- Keyboard Shortcuts Help Modal -->
+    <div id="keyboard-shortcuts-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="keyboard-shortcuts-modal-title">
+      <div class="modal-card shortcuts-modal-card">
+        <div class="modal-header">
+          <div class="modal-title-row">
+            <svg class="icon-svg" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="currentColor" d="M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/>
+            </svg>
+            <h2 id="keyboard-shortcuts-modal-title" class="modal-title">Keyboard Shortcuts</h2>
+            <span class="shortcuts-version-pill mono" id="shortcuts-version-pill">Spindle v0.1.0</span>
+          </div>
+          <button type="button" class="btn-modal-close" id="btn-keyboard-shortcuts-close" aria-label="Close Keyboard Shortcuts dialog">&times;</button>
+        </div>
+        <div class="modal-body shortcuts-modal-body">
+          <div class="shortcuts-grid">
+            <div class="shortcuts-section">
+              <h3 class="shortcuts-section-title">Genomic Navigation &amp; Zoom</h3>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Pan left / right 20%</span>
+                <span class="shortcut-keys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd></span>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Fast pan left / right 50%</span>
+                <span class="shortcut-keys"><kbd>Shift</kbd> + <kbd>&larr;</kbd> / <kbd>&rarr;</kbd></span>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Scroll the height-capped track under the pointer</span>
+                <span class="shortcut-keys"><kbd>Option</kbd> / <kbd>Alt</kbd> + scroll</span>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Zoom in 2&times;</span>
+                <span class="shortcut-keys"><kbd>=</kbd> or <kbd>+</kbd></span>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Zoom out 2&times;</span>
+                <span class="shortcut-keys"><kbd>-</kbd> or <kbd>_</kbd></span>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Back / Forward in locus history</span>
+                <span class="shortcut-keys"><kbd>Alt</kbd> + <kbd>&larr;</kbd> / <kbd>&rarr;</kbd></span>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Focus Search bar (region, gene, read, motif)</span>
+                <span class="shortcut-keys"><kbd>/</kbd> or <kbd>g</kbd></span>
+              </div>
+            </div>
+            <div class="shortcuts-section">
+              <h3 class="shortcuts-section-title">Vertical Scroll &amp; Tracks</h3>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Smoothly glide up / down</span>
+                <span class="shortcut-keys"><kbd>&uarr;</kbd> <kbd>&darr;</kbd></span>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Jump to previous / next track</span>
+                <span class="shortcut-keys"><kbd>Shift</kbd> + <kbd>&uarr;</kbd> / <kbd>&darr;</kbd></span>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Previous / Next bookmark</span>
+                <span class="shortcut-keys"><kbd>[</kbd> <kbd>]</kbd></span>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Bookmark current locus (<kbd>b</kbd> alone also works when the benchmark bar is hidden)</span>
+                <span class="shortcut-keys"><kbd>Shift</kbd> + <kbd>B</kbd></span>
+              </div>
+              <div class="shortcut-row">
+                <span class="shortcut-desc">Previous / Next benchmark site (FP / FN)</span>
+                <span class="shortcut-keys"><kbd>b</kbd> <kbd>n</kbd></span>
+              </div>
+            </div>
+            <div class="shortcuts-section shortcuts-section-full">
+              <h3 class="shortcuts-section-title">Panels, Inspector &amp; View</h3>
+              <div class="shortcuts-two-col">
+                <div class="shortcut-row">
+                  <span class="shortcut-desc">Toggle Track Library (left)</span>
+                  <span class="shortcut-keys"><kbd>,</kbd> or <kbd>&lt;</kbd></span>
+                </div>
+                <div class="shortcut-row">
+                  <span class="shortcut-desc">Toggle Right Sidebar</span>
+                  <span class="shortcut-keys"><kbd>.</kbd> or <kbd>&gt;</kbd></span>
+                </div>
+                <div class="shortcut-row">
+                  <span class="shortcut-desc">Toggle Tracks file drawer</span>
+                  <span class="shortcut-keys"><kbd>t</kbd></span>
+                </div>
+                <div class="shortcut-row">
+                  <span class="shortcut-desc">Toggle Dark / Light theme</span>
+                  <span class="shortcut-keys"><kbd>m</kbd></span>
+                </div>
+                <div class="shortcut-row">
+                  <span class="shortcut-desc">Toggle Info &amp; telemetry panel</span>
+                  <span class="shortcut-keys"><kbd>d</kbd></span>
+                </div>
+                <div class="shortcut-row">
+                  <span class="shortcut-desc">Show / hide Keyboard Shortcuts</span>
+                  <span class="shortcut-keys"><kbd>?</kbd> (<kbd>Shift</kbd> + <kbd>/</kbd>)</span>
+                </div>
+                <div class="shortcut-row">
+                  <span class="shortcut-desc">Add side-by-side Split-Screen pane</span>
+                  <span class="shortcut-keys"><kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>\</kbd></span>
+                </div>
+                <div class="shortcut-row">
+                  <span class="shortcut-desc">Open mate / SA / bookmark in Split Pane</span>
+                  <span class="shortcut-keys"><kbd>Shift</kbd> + Click</span>
+                </div>
+                <div class="shortcut-row">
+                  <span class="shortcut-desc">Unpin selection / close dialog</span>
+                  <span class="shortcut-keys"><kbd>Esc</kbd></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full-Window Local File Drag-and-Drop Overlay -->
+    <div id="local-drop-overlay" class="local-drop-overlay hidden" aria-hidden="true">
+      <div class="local-drop-card">
+        <svg class="local-drop-icon" viewBox="0 0 24 24" width="42" height="42" aria-hidden="true">
+          <path fill="currentColor" d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM14 13v4h-4v-4H7l5-5 5 5h-3z"/>
+        </svg>
+        <div class="local-drop-title">Drop Local Genomics Files to Open</div>
+        <div class="local-drop-subtitle">
+          Include companion index files when dropping indexed formats (or drop the index file next when prompted):
+        </div>
+        <div class="local-drop-pairing-grid">
+          <div class="local-drop-pair-row">
+            <span class="local-drop-format-badge is-bam">BAM</span>
+            <span class="local-drop-pair-files"><code>sample.bam</code> + <strong><code>sample.bam.bai</code></strong> <span class="local-drop-opt">(or <code>.bai</code> / <code>.csi</code>)</span></span>
+          </div>
+          <div class="local-drop-pair-row">
+            <span class="local-drop-format-badge is-cram">CRAM</span>
+            <span class="local-drop-pair-files"><code>sample.cram</code> + <strong><code>sample.cram.crai</code></strong> <span class="local-drop-opt">(or <code>.crai</code>)</span></span>
+          </div>
+          <div class="local-drop-pair-row">
+            <span class="local-drop-format-badge is-ref">FASTA</span>
+            <span class="local-drop-pair-files"><code>ref.fa</code> + <strong><code>ref.fa.fai</code></strong></span>
+          </div>
+          <div class="local-drop-pair-row">
+            <span class="local-drop-format-badge is-vcf">VCF / BCF</span>
+            <span class="local-drop-pair-files"><code>calls.vcf.gz</code> + <strong><code>.tbi</code></strong> or <code>calls.bcf</code> + <strong><code>.csi</code></strong> <span class="local-drop-opt">(&le; 48 MB works unindexed)</span></span>
+          </div>
+          <div class="local-drop-pair-row">
+            <span class="local-drop-format-badge is-other">BED / BW</span>
+            <span class="local-drop-pair-files"><code>.bed</code>, <code>.bedpe</code>, <code>.seg</code>, <code>.gff3</code>, <code>.gtf</code>, <code>.bw</code>, <code>.yaml</code> <span class="local-drop-opt">(no index needed)</span></span>
+          </div>
+        </div>
+        <div class="local-drop-footer-note">
+          Parsed directly in your browser via Rust WebAssembly (<code>File.slice</code>) with zero file upload.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="field-meta-tooltip" class="field-meta-tooltip hidden" role="tooltip" aria-hidden="true"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
