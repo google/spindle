@@ -30703,8 +30703,9 @@ function applyTracksYamlConfig(cfg) {
     els.presetSelect.innerHTML =
         state.presets
             .map(
-                (p, idx) => `<option value="${idx}">${p.name || 'Track Set'}${
-                    p.badge ? ` [${p.badge}]` : ''}</option>`)
+                (p, idx) => `<option value="${idx}">${
+                    escapeAttr(p.name || 'Track Set')}${
+                    p.badge ? ` [${escapeAttr(p.badge)}]` : ''}</option>`)
             .join('');
     els.presetSelect.value = '0';
   }
@@ -34448,8 +34449,8 @@ async function initApp() {
   els.presetSelect.innerHTML =
       state.presets
           .map(
-              (p, idx) =>
-                  `<option value="${idx}">${p.name} [${p.badge}]</option>`)
+              (p, idx) => `<option value="${idx}">${escapeAttr(p.name)} [${
+                  escapeAttr(p.badge)}]</option>`)
           .join('');
 
   if (state.presets.length > 0) {
@@ -36186,7 +36187,8 @@ function updateMetadataUI(data) {
       els.contigSelect.innerHTML = allOptHtml +
           slicedContigs
               .map(
-                  (c) => `<option value="${c.name}">${c.name} (${
+                  (c) => `<option value="${escapeAttr(c.name)}">${
+                      escapeAttr(c.name)} (${
                       (c.length / 1e6).toFixed(1)} Mb)</option>`)
               .join('');
       els.contigSelect._hasAllOption = hasAllOpt;
@@ -53858,10 +53860,10 @@ function renderSelectionCard(dataOverride = null) {
                 escapeAttr(infoTypeVal)}</span></div>` :
             ''}
         <div class="kv-row"><span class="kv-key">Genotype (GT)</span><span class="kv-val mono">${
-        v.genotype || '—'}${
-        v.gq !== null && v.gq !== undefined ? ` · GQ:${v.gq}` : ''}</span></div>
+        escapeAttr(v.genotype || '—')}${
+        v.gq !== null && v.gq !== undefined ? ` · GQ:${escapeAttr(v.gq)}` : ''}</span></div>
         <div class="kv-row"><span class="kv-key">Depth / AD / VAF</span><span class="kv-val mono">DP:${
-        v.dp || '—'} · AD:${v.ad || '—'}${(() => {
+        escapeAttr(v.dp || '—')} · AD:${escapeAttr(v.ad || '—')}${(() => {
       const dispVaf = v._alleleInfo && v._alleleInfo.alleleVaf !== undefined ?
           v._alleleInfo.alleleVaf :
           (allDecomposed.length <= 1 ? v.vaf : null);
