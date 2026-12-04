@@ -9117,9 +9117,10 @@ function truncateMiddleToWidth(ctx, str, maxWidthPx) {
  * @return {string}
  */
 function escapeAttr(str) {
-  return String(str || '')
+  return String(str ?? '')
       .replace(/&/g, '&amp;')
       .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
 }
@@ -30700,13 +30701,14 @@ function applyTracksYamlConfig(cfg) {
   if (!cfg) return;
   if (Array.isArray(cfg.presets) && cfg.presets.length > 0) {
     state.presets = cfg.presets;
-    els.presetSelect.innerHTML =
-        state.presets
-            .map(
-                (p, idx) => `<option value="${idx}">${
-                    escapeAttr(p.name || 'Track Set')}${
-                    p.badge ? ` [${escapeAttr(p.badge)}]` : ''}</option>`)
-            .join('');
+    const presetOpts = state.presets.map((p, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      const name = p.name || 'Track Set';
+      opt.textContent = p.badge ? `${name} [${p.badge}]` : name;
+      return opt;
+    });
+    els.presetSelect.replaceChildren(...presetOpts);
     els.presetSelect.value = '0';
   }
 
@@ -34446,12 +34448,13 @@ async function initApp() {
     }
   }
 
-  els.presetSelect.innerHTML =
-      state.presets
-          .map(
-              (p, idx) => `<option value="${idx}">${escapeAttr(p.name)} [${
-                  escapeAttr(p.badge)}]</option>`)
-          .join('');
+  const initPresetOpts = state.presets.map((p, idx) => {
+    const opt = document.createElement('option');
+    opt.value = String(idx);
+    opt.textContent = `${p.name} [${p.badge}]`;
+    return opt;
+  });
+  els.presetSelect.replaceChildren(...initPresetOpts);
 
   if (state.presets.length > 0) {
     const urlParams = new URLSearchParams(window.location.search);
@@ -36182,15 +36185,20 @@ function updateMetadataUI(data) {
     if (curCount !== expectedCount ||
         Boolean(els.contigSelect._hasAllOption) !== hasAllOpt ||
         els.contigSelect._contigsSig !== contigsSig) {
-      const allOptHtml =
-          hasAllOpt ? '<option value="all">All (Whole Genome)</option>' : '';
-      els.contigSelect.innerHTML = allOptHtml +
-          slicedContigs
-              .map(
-                  (c) => `<option value="${escapeAttr(c.name)}">${
-                      escapeAttr(c.name)} (${
-                      (c.length / 1e6).toFixed(1)} Mb)</option>`)
-              .join('');
+      const contigOpts = [];
+      if (hasAllOpt) {
+        const allOpt = document.createElement('option');
+        allOpt.value = 'all';
+        allOpt.textContent = 'All (Whole Genome)';
+        contigOpts.push(allOpt);
+      }
+      for (const c of slicedContigs) {
+        const opt = document.createElement('option');
+        opt.value = c.name;
+        opt.textContent = `${c.name} (${(c.length / 1e6).toFixed(1)} Mb)`;
+        contigOpts.push(opt);
+      }
+      els.contigSelect.replaceChildren(...contigOpts);
       els.contigSelect._hasAllOption = hasAllOpt;
       els.contigSelect._contigsSig = contigsSig;
     }
@@ -53774,7 +53782,7 @@ function renderSelectionCard(dataOverride = null) {
                       ai.kind === 'complex' ?
                       `-${formatInt(ai.delLen)}bp / +${
                           formatVcfAlleleForDisplay(ai.insBases, 14)}` :
-                      `${formatVcfAlleleForDisplay(ai.refTrim, 12)}&gt;${
+                      `${formatVcfAlleleForDisplay(ai.refTrim, 12)}>${
                           formatVcfAlleleForDisplay(
                               ai.altTrim || ai.symbolicLabel || '', 12)}`;
                   const gtNote = ai.hasSampleGt ?
@@ -53791,7 +53799,7 @@ function renderSelectionCard(dataOverride = null) {
                       `<span class="indel-row-pos">ALT#${ai.altIndex}</span>` +
                       `<span class="indel-row-len">${
                              escapeAttr(ai.variantType)}</span>` +
-                      `<span class="indel-row-bases">${editDesc}${
+                      `<span class="indel-row-bases">${escapeAttr(editDesc)}${
                              escapeAttr(gtNote + vafNote)}</span>` +
                       `</div>`;
                 })
