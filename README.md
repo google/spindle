@@ -5,7 +5,15 @@ WebAssembly) and HTML5 Canvas. It builds into a single self-contained HTML file
 (`spindle_standalone.html`) that runs 100% client-side in your browser with no
 backend server required.
 
-![Spindle Genome Browser showing chr20 cytoband ideogram, MANE gene exons, PacBio Revio 5mC phased reads and coverage, and Illumina mRNA-seq Sashimi splice junctions](docs/spindle_screenshot.png)
+> [!TIP]
+> ### [Launch Spindle Genome Browser Online →](https://google.github.io/spindle/)
+>
+> Runs 100% client-side in your browser via WebAssembly: open local files or
+> public cloud URLs immediately with no installation. Prefer offline use?
+> Download `spindle_standalone.html` from
+> [Releases](https://github.com/google/spindle/releases).
+
+[![Spindle Genome Browser showing chr20 cytoband ideogram, MANE gene exons, PacBio Revio 5mC phased reads and coverage, and Illumina mRNA-seq Sashimi splice junctions](docs/spindle_screenshot.png)](https://google.github.io/spindle/)
 
 ## Key Features
 
