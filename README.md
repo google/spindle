@@ -110,6 +110,28 @@ browser also need a CORS policy permitting `Range` and `Authorization` headers:
 ]
 ```
 
+## Running in a Container
+
+A `Dockerfile` is included that builds the WebAssembly bundle and serves it
+with nginx:
+
+```bash
+docker build -t spindle .
+docker run --rm -p 8080:8080 spindle
+```
+
+Then open http://localhost:8080.
+
+The container can also serve a directory of genomic data. Spindle's
+WebAssembly worker reads tracks itself over HTTP with byte-range requests, so
+a mounted directory can be browsed directly:
+
+```bash
+docker run --rm -p 8080:8080 -v "$(pwd)/mydata:/data:ro" spindle
+```
+
+and then point a track at `http://localhost:8080/data/sample.bam`.
+
 ## Running Tests
 
 ```bash

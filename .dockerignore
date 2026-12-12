@@ -1,0 +1,8 @@
+target/
+static/spindle_standalone.html
+static/spindle_wasm_bin.js
+static/spindle_wasm_bin_bg.wasm
+static/third_party_notices.txt
+docs/
+tests/
+.github/
