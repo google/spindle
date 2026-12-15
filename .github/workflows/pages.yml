@@ -55,8 +55,16 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Run Rust unit tests
+        run: cargo test --locked --lib
+
       - name: Run frontend tests
         run: node tests/frontend_test.mjs
+
+      - name: Verify third-party notices match Cargo.lock
+        run: |
+          cargo fetch --locked
+          python3 tools/generate_third_party_notices.py --check
 
       - name: Install matching wasm-bindgen-cli
         run: |
@@ -86,6 +94,7 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write

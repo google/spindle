@@ -20,7 +20,7 @@ set -euo pipefail
 # Remap workspace and home paths so local directory names are not embedded in
 # the compiled .wasm panic locations.
 RUSTFLAGS="--remap-path-prefix=$(pwd)=. --remap-path-prefix=${HOME}=~ ${RUSTFLAGS:-}" \
-  cargo build --target wasm32-unknown-unknown --release --lib
+  cargo build --locked --target wasm32-unknown-unknown --release --lib
 wasm-bindgen \
   --target no-modules \
   --no-typescript \

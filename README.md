@@ -95,9 +95,16 @@ short-lived Bearer token (~1 hour lifetime) from:
 gcloud auth print-access-token
 ```
 
-The token is kept only in browser `sessionStorage` for the current tab and sent
-directly to `https://storage.googleapis.com`. Private buckets accessed from a
-browser also need a CORS policy permitting `Range` and `Authorization` headers:
+The token is sent directly to `https://storage.googleapis.com` and kept in
+browser `sessionStorage` for the current tab when running from a dedicated
+origin (`file://`, `localhost`, or a custom domain). On shared multi-project
+origins such as `google.github.io`, Bearer tokens are kept in page memory only
+(cleared on page reload, never written to `sessionStorage`) and persistent
+`FileSystemFileHandle` IndexedDB storage is disabled so tokens and local file
+handles are never shared with sibling sites; download `spindle_standalone.html`
+from [Releases](https://github.com/google/spindle/releases) if you want reload
+persistence. Private buckets accessed from a browser also need a CORS policy
+permitting `Range` and `Authorization` headers:
 
 ```json
 [

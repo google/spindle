@@ -5458,6 +5458,39 @@ function saveShowCytobandsToStorage(show) {
   }
 }
 
+/**
+ * Returns true when served from a shared multi-project static hosting origin
+ * (such as `*.github.io`, `*.gitlab.io`, or `storage.googleapis.com`) where
+ * origin-scoped storage (`IndexedDB`, `sessionStorage`, `localStorage`) and
+ * File System Access permissions are shared across unrelated sibling sites.
+ * @return {boolean}
+ */
+function isSharedHostingOrigin() {
+  if (typeof window === 'undefined' || !window.location) return false;
+  const proto = String(window.location.protocol || '').toLowerCase();
+  if (proto !== 'http:' && proto !== 'https:') return false;
+  const rawHost = window.location.hostname ?
+      String(window.location.hostname) :
+      String(window.location.host || '').replace(/:\d+$/, '');
+  const host = rawHost.trim().toLowerCase().replace(/\.+$/, '');
+  if (!host) return false;
+  return host === 'github.io' || host.endsWith('.github.io') ||
+      host === 'gitlab.io' || host.endsWith('.gitlab.io') ||
+      host === 'storage.googleapis.com' ||
+      host === 'storage.cloud.google.com';
+}
+
+/**
+ * Returns true when File System Access API handles (`showOpenFilePicker`,
+ * `getAsFileSystemHandle`) and IndexedDB handle persistence may be used.
+ * Disabled on shared multi-project origins where handle permissions and
+ * IndexedDB are shared with sibling sites.
+ * @return {boolean}
+ */
+function isLocalFileHandlePersistenceAllowed() {
+  return !isSharedHostingOrigin();
+}
+
 const state = {
   presets: [],
   activePreset: null,
@@ -5613,6 +5646,7 @@ const state = {
   })(),
   serverAvailable: null,
   gcsAccessToken: (() => {
+    if (!isGcsTokenStorageAllowed()) return '';
     try {
       return (sessionStorage.getItem('spindle.gcs_access_token') || '').trim();
     } catch (_) {
@@ -8443,7 +8477,8 @@ function getLocalUriFilename(uri) {
  * @return {!Promise<?IDBDatabase>}
  */
 function openLocalHandlesIdb() {
-  if (typeof indexedDB === 'undefined') {
+  if (!isLocalFileHandlePersistenceAllowed() ||
+      typeof indexedDB === 'undefined') {
     return Promise.resolve(null);
   }
   return new Promise((resolve) => {
@@ -8470,6 +8505,7 @@ function openLocalHandlesIdb() {
  * @return {!Promise<void>}
  */
 async function saveFileHandlesToIdb(handles) {
+  if (!isLocalFileHandlePersistenceAllowed()) return;
   const valid = (handles || [])
                     .filter(
                         (h) => h && h.kind === 'file' &&
@@ -8536,6 +8572,7 @@ async function loadAllFileHandlesFromIdb() {
  * @return {!Promise<void>}
  */
 async function restorePersistedLocalFileHandlesOnStartup() {
+  if (!isLocalFileHandlePersistenceAllowed()) return;
   await loadAllFileHandlesFromIdb();
   if (state.localFileHandlesMap.size === 0) return;
   let restoredAny = false;
@@ -8625,7 +8662,7 @@ async function resumeSavedLocalFilesWithPrompt() {
  */
 async function openLocalFilePicker(opts = {}) {
   const customAccept = opts && opts.accept ? String(opts.accept) : '';
-  if (typeof window !== 'undefined' &&
+  if (isLocalFileHandlePersistenceAllowed() && typeof window !== 'undefined' &&
       typeof window.showOpenFilePicker === 'function') {
     try {
       const handles = await window.showOpenFilePicker({multiple: true});
@@ -8965,6 +9002,17 @@ function isStandaloneWasmBuild() {
   }
   if (state.serverAvailable === false) return true;
   return false;
+}
+
+/**
+ * Returns true when GCS Bearer tokens may be persisted to `sessionStorage`
+ * across page reloads. Disabled on shared multi-project origins (such as
+ * `*.github.io`) where sibling sites share the same browser origin; on those
+ * origins, tokens are kept in page memory only.
+ * @return {boolean}
+ */
+function isGcsTokenStorageAllowed() {
+  return !isSharedHostingOrigin();
 }
 
 /**
@@ -13330,14 +13378,16 @@ function syncUrlPermalink() {
     const hasAnyLocalUri = isLocalBrowserUri(state.fastaUri) ||
         state.trackList.some(
             (t) => t.type !== 'coverage' && isLocalBrowserUri(t.path));
-    try {
-      if (hasAnyLocalUri) {
-        localStorage.setItem(
-            LOCAL_SESSION_STORAGE_KEY, JSON.stringify(shareState));
-      } else {
-        localStorage.removeItem(LOCAL_SESSION_STORAGE_KEY);
+    if (isLocalFileHandlePersistenceAllowed()) {
+      try {
+        if (hasAnyLocalUri) {
+          localStorage.setItem(
+              LOCAL_SESSION_STORAGE_KEY, JSON.stringify(shareState));
+        } else {
+          localStorage.removeItem(LOCAL_SESSION_STORAGE_KEY);
+        }
+      } catch (_) {
       }
-    } catch (_) {
     }
     const url = new URL(window.location.href);
     url.searchParams.set(
@@ -34465,8 +34515,8 @@ async function initApp() {
     const yamlParam = urlParams.get('yaml');
 
     let fromLocalSessionStorage = false;
-    if (isStandaloneWasmBuild() && !statelessParam && !presetParam &&
-        !yamlParam) {
+    if (isStandaloneWasmBuild() && isLocalFileHandlePersistenceAllowed() &&
+        !statelessParam && !presetParam && !yamlParam) {
       try {
         const savedLocalSession =
             window.localStorage.getItem(LOCAL_SESSION_STORAGE_KEY);
@@ -61519,13 +61569,15 @@ async function saveGcsAccessToken(rawToken) {
     clean = clean.slice(7).trim();
   }
   state.gcsAccessToken = clean;
-  try {
-    if (clean) {
-      sessionStorage.setItem('spindle.gcs_access_token', clean);
-    } else {
-      sessionStorage.removeItem('spindle.gcs_access_token');
+  if (isGcsTokenStorageAllowed()) {
+    try {
+      if (clean) {
+        sessionStorage.setItem('spindle.gcs_access_token', clean);
+      } else {
+        sessionStorage.removeItem('spindle.gcs_access_token');
+      }
+    } catch (_) {
     }
-  } catch (_) {
   }
   updateStandaloneHeaderBadges();
   closeGcsAuthModal();
@@ -61784,7 +61836,7 @@ function bindEvents() {
     if (!dt) return;
     const droppedFiles = dt.files ? Array.from(dt.files) : [];
     const handlePromises = [];
-    if (dt.items) {
+    if (isLocalFileHandlePersistenceAllowed() && dt.items) {
       for (const item of Array.from(dt.items)) {
         if (item.kind === 'file' &&
             typeof item.getAsFileSystemHandle === 'function') {

@@ -667,12 +667,18 @@ class MockDocument {
 
 /**
  * Creates a sandboxed browser VM environment and evaluates `static/app.js`.
+ * @param {!Object<string, *>=} options
  * @return {!Object<string, *>}
  */
-function createBrowserEnv() {
+function createBrowserEnv(options = {}) {
   const document = new MockDocument(indexHtmlSource);
   const localStorage = new MockStorage();
   const sessionStorage = new MockStorage();
+  if (options.initialSessionStorage) {
+    for (const [k, v] of Object.entries(options.initialSessionStorage)) {
+      sessionStorage.setItem(k, v);
+    }
+  }
   const createdBlobUrls = [];
 
   const mockPresets = [
@@ -956,14 +962,23 @@ function createBrowserEnv() {
   };
 
   const windowListeners = new Map();
+  const baseLocation = {
+    protocol: 'https:',
+    hostname: 'localhost',
+    host: 'localhost:8080',
+    pathname: '/',
+    search: '',
+    href: 'https://localhost:8080/',
+  };
   const windowObj = {
-    location: {
-      protocol: 'https:',
-      host: 'localhost:8080',
-      pathname: '/',
-      search: '',
-      href: 'https://localhost:8080/',
-    },
+    location: {...baseLocation, ...(options.location || {})},
+    ...(options.standaloneSingleFile ?
+            {SPINDLE_STANDALONE_SINGLE_FILE: true} :
+            {}),
+    ...(options.showOpenFilePicker ?
+            {showOpenFilePicker: options.showOpenFilePicker} :
+            {}),
+    ...(options.indexedDB ? {indexedDB: options.indexedDB} : {}),
     history: {
       replaceState(_state, _title, url) {
         if (url) {
@@ -1099,6 +1114,7 @@ function createBrowserEnv() {
     document,
     localStorage,
     sessionStorage,
+    ...(options.indexedDB ? {indexedDB: options.indexedDB} : {}),
     navigator: windowObj.navigator,
     history: windowObj.history,
     location: windowObj.location,
@@ -1113,7 +1129,20 @@ function createBrowserEnv() {
     AbortController,
     Blob,
     Worker: class {
-      postMessage() {}
+      postMessage(msg) {
+        if (!options.standaloneSingleFile || !msg ||
+            typeof this.onmessage !== 'function') {
+          return;
+        }
+        const data = msg.type === 'presets' ?
+            mockPresets :
+            (msg.type === 'region' ? structuredClone(mockRegionData) : {});
+        setTimeout(() => {
+          if (typeof this.onmessage === 'function') {
+            this.onmessage({data: {id: msg.id, ok: true, data}});
+          }
+        }, 0);
+      }
       terminate() {}
       addEventListener() {}
       removeEventListener() {}
@@ -19524,6 +19553,197 @@ describe('Chromosome Cytoband Ideogram Staining & Reference Resolution', () => {
        assert.strictEqual(snapped.e1, 1007);
        assert.ok(Math.abs(snapped.x1 - projAfter.xAfter(1001)) < 1e-6);
        assert.ok(Math.abs(snapped.x2 - projAfter.xBefore(1007)) < 1e-6);
+     });
+
+  it('keeps GCS tokens in memory only and disables FileSystemFileHandle persistence on shared origins like google.github.io',
+     async () => {
+       let sharedPickerCalls = 0;
+       let sharedIdbOpenCalls = 0;
+       const sharedEnv = createBrowserEnv({
+         standaloneSingleFile: true,
+         location: {
+           protocol: 'https:',
+           hostname: 'google.github.io',
+           host: 'google.github.io',
+           pathname: '/spindle/',
+           search: '',
+           href: 'https://google.github.io/spindle/',
+         },
+         initialSessionStorage: {
+           'spindle.gcs_access_token': 'ya29.preexisting-shared',
+         },
+         showOpenFilePicker: async () => {
+           sharedPickerCalls += 1;
+           return [];
+         },
+         indexedDB: {
+           open() {
+             sharedIdbOpenCalls += 1;
+             return {};
+           },
+         },
+       });
+       const {
+         context: sharedCtx,
+         document: sharedDoc,
+         localStorage: sharedLocalStorage,
+         sessionStorage: sharedSessionStorage,
+       } = sharedEnv;
+       const {state: sharedState, els: sharedEls} = sharedEnv.exports;
+       await new Promise((r) => setTimeout(r, 15));
+
+       assert.strictEqual(sharedCtx.isSharedHostingOrigin(), true);
+       assert.strictEqual(
+           sharedCtx.isLocalFileHandlePersistenceAllowed(), false);
+       assert.strictEqual(sharedCtx.isGcsTokenStorageAllowed(), false);
+
+       // Pre-existing sessionStorage tokens are ignored; GCS Auth remains
+       // available in memory only without writing to sessionStorage.
+       assert.strictEqual(sharedState.gcsAccessToken, '');
+       assert.strictEqual(
+           sharedEls.btnGcsAuth.classList.contains('hidden'), false);
+       assert.strictEqual(
+           sharedEls.btnLocalFiles.classList.contains('hidden'), false);
+       sharedCtx.openGcsAuthModal();
+       assert.strictEqual(
+           sharedEls.gcsAuthModal.classList.contains('hidden'), false);
+       await sharedCtx.saveGcsAccessToken('ya29.memory-only-shared');
+       assert.strictEqual(sharedState.gcsAccessToken, 'ya29.memory-only-shared');
+       assert.strictEqual(
+           sharedSessionStorage.getItem('spindle.gcs_access_token'),
+           'ya29.preexisting-shared');
+
+       // File picker falls back to `<input type="file">` without calling
+       // showOpenFilePicker or IndexedDB.
+       let inputClicked = 0;
+       sharedEls.localFilesInput.click = () => {
+         inputClicked += 1;
+       };
+       await sharedCtx.openLocalFilePicker();
+       assert.strictEqual(sharedPickerCalls, 0);
+       assert.strictEqual(inputClicked, 1);
+
+       // Direct handle persistence and drag-and-drop never touch
+       // getAsFileSystemHandle or IndexedDB.
+       const fakeHandle = {
+         kind: 'file',
+         name: 'sample.bam',
+         async getFile() {
+           return {name: 'sample.bam', size: 12};
+         },
+       };
+       await sharedCtx.saveFileHandlesToIdb([fakeHandle]);
+       await sharedCtx.restorePersistedLocalFileHandlesOnStartup();
+       assert.strictEqual(sharedIdbOpenCalls, 0);
+       assert.strictEqual(sharedState.localFileHandlesMap.size, 0);
+
+       let getHandleCalls = 0;
+       sharedCtx.window.dispatchEvent({
+         type: 'drop',
+         dataTransfer: {
+           types: ['Files'],
+           files: [],
+           items: [
+             {
+               kind: 'file',
+               getAsFileSystemHandle: async () => {
+                 getHandleCalls += 1;
+                 return fakeHandle;
+               },
+             },
+           ],
+         },
+       });
+       await new Promise((r) => setTimeout(r, 10));
+       assert.strictEqual(getHandleCalls, 0);
+       assert.strictEqual(sharedIdbOpenCalls, 0);
+
+       // Local track filenames are not persisted to shared localStorage.
+       sharedState.trackList = [
+         {
+           id: 'trk-local',
+           name: 'Local BAM',
+           type: 'bam',
+           path: 'local://patient.bam',
+         },
+       ];
+       sharedCtx.syncUrlPermalink();
+       assert.strictEqual(
+           sharedLocalStorage.getItem('spindle.local_session_state.v1'), null);
+
+       // Dedicated standalone origin retains GCS Auth, sessionStorage token,
+       // showOpenFilePicker, and IndexedDB handle persistence.
+       let dedicatedPickerCalls = 0;
+       let dedicatedIdbOpenCalls = 0;
+       const dedicatedHandle = {
+         kind: 'file',
+         name: 'dedicated.bam',
+         async getFile() {
+           return {name: 'dedicated.bam', size: 16};
+         },
+       };
+       const dedicatedEnv = createBrowserEnv({
+         standaloneSingleFile: true,
+         location: {
+           protocol: 'https:',
+           hostname: 'spindle.example.org',
+           host: 'spindle.example.org',
+           pathname: '/',
+           search: '',
+           href: 'https://spindle.example.org/',
+         },
+         showOpenFilePicker: async () => {
+           dedicatedPickerCalls += 1;
+           return [dedicatedHandle];
+         },
+         indexedDB: {
+           open() {
+             dedicatedIdbOpenCalls += 1;
+             const req = {};
+             setTimeout(() => {
+               if (req.onerror) req.onerror();
+             }, 0);
+             return req;
+           },
+         },
+       });
+       const {context: dedCtx, sessionStorage: dedSessionStorage} =
+           dedicatedEnv;
+       const {state: dedState, els: dedEls} = dedicatedEnv.exports;
+       await new Promise((r) => setTimeout(r, 15));
+
+       assert.strictEqual(dedCtx.isSharedHostingOrigin(), false);
+       assert.strictEqual(dedCtx.isLocalFileHandlePersistenceAllowed(), true);
+       assert.strictEqual(dedCtx.isGcsTokenStorageAllowed(), true);
+       assert.strictEqual(dedEls.btnGcsAuth.classList.contains('hidden'), false);
+       dedCtx.openGcsAuthModal();
+       assert.strictEqual(
+           dedEls.gcsAuthModal.classList.contains('hidden'), false);
+       await dedCtx.saveGcsAccessToken('ya29.dedicated-token');
+       assert.strictEqual(dedState.gcsAccessToken, 'ya29.dedicated-token');
+       assert.strictEqual(
+           dedSessionStorage.getItem('spindle.gcs_access_token'),
+           'ya29.dedicated-token');
+       await dedCtx.openLocalFilePicker();
+       assert.strictEqual(dedicatedPickerCalls, 1);
+       assert.ok(dedicatedIdbOpenCalls >= 1);
+       assert.strictEqual(
+           sharedDoc.getElementById('btn-gcs-auth').classList.contains('hidden'),
+           false);
+
+       // Trailing-dot shared host is also treated as shared; file:// and
+       // localhost are not.
+       sharedCtx.window.location.hostname = 'google.github.io.';
+       assert.strictEqual(sharedCtx.isSharedHostingOrigin(), true);
+       sharedCtx.window.location.hostname = 'localhost';
+       sharedCtx.window.location.host = 'localhost:8080';
+       assert.strictEqual(sharedCtx.isSharedHostingOrigin(), false);
+       assert.strictEqual(sharedCtx.isGcsTokenStorageAllowed(), true);
+       sharedCtx.window.location.protocol = 'file:';
+       sharedCtx.window.location.hostname = '';
+       sharedCtx.window.location.host = '';
+       assert.strictEqual(sharedCtx.isSharedHostingOrigin(), false);
+       assert.strictEqual(sharedCtx.isGcsTokenStorageAllowed(), true);
      });
 });
 
