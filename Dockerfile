@@ -42,7 +42,6 @@ ENV RUSTUP_HOME=/usr/local/rustup
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
-        curl \
         python3 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -53,30 +52,18 @@ COPY . .
 
 # wasm-bindgen-cli must match the wasm-bindgen crate version in Cargo.lock.
 # The version is read from the lock file the same way the CI workflow does,
-# so it cannot drift; upstream publishes prebuilt binaries for each release.
-# The lock file has to be in the image before this runs, hence the COPY above.
-#
-# The extraction lives in a small script rather than inline: a multi-line
-# python -c '...' inside a Dockerfile RUN breaks the instruction parser,
-# since the embedded newlines are read as further Dockerfile instructions.
+# so it cannot drift. Installing via cargo builds from source, so it works
+# on any architecture without fetching prebuilt binaries. --root /usr/local
+# puts the binary on PATH: CARGO_HOME was moved to /root/.cargo, so cargo's
+# default install directory is not the /usr/local/cargo/bin the base image puts
+# on PATH. The lock file has to be in the image before this runs, hence the
+# COPY above.
 ARG WASM_BINDGEN_VERSION
 RUN set -eux; \
     if [ -z "${WASM_BINDGEN_VERSION:-}" ]; then \
         WASM_BINDGEN_VERSION="$(python3 /src/tools/wasm_bindgen_version.py)"; \
     fi; \
-    case "$(uname -m)" in \
-      x86_64) \
-        asset="wasm-bindgen-${WASM_BINDGEN_VERSION}-x86_64-unknown-linux-musl.tar.gz" ;; \
-      aarch64) \
-        asset="wasm-bindgen-${WASM_BINDGEN_VERSION}-aarch64-unknown-linux-gnu.tar.gz" ;; \
-      *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;; \
-    esac; \
-    curl -fsSL -o /tmp/wasm-bindgen.tar.gz \
-      "https://github.com/rustwasm/wasm-bindgen/releases/download/${WASM_BINDGEN_VERSION}/${asset}"; \
-    mkdir -p /tmp/wasm-bindgen; \
-    tar -xzf /tmp/wasm-bindgen.tar.gz -C /tmp/wasm-bindgen --strip-components=1; \
-    install -m 0755 /tmp/wasm-bindgen/wasm-bindgen /usr/local/bin/wasm-bindgen; \
-    rm -rf /tmp/wasm-bindgen /tmp/wasm-bindgen.tar.gz
+    cargo install --locked --root /usr/local wasm-bindgen-cli --version "${WASM_BINDGEN_VERSION}"
 
 RUN ./build_wasm.sh
 
