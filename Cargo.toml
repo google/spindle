@@ -14,7 +14,7 @@
 
 [package]
 name = "spindle-genome-browser"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Standalone Rust and WebAssembly genome browser for local and public cloud (HTTPS/S3/GCS) BAM, CRAM, VCF, BED, BigWig, and FASTA files."

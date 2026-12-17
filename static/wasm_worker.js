@@ -210,16 +210,20 @@ function performSyncXhr(url, isGcs, rangeHeader) {
   };
 
   const attemptWithTransientRetry = (withAuth) => {
-    const maxAttempts = 2;
+    const maxAttempts = 3;
+    const retryBackoffMs = [200, 500];
+    const isTransientStatus = (status) => status === 408 || status === 429 ||
+        status === 500 || status === 502 || status === 503 || status === 504;
     let lastErr = null;
     for (let i = 0; i < maxAttempts; i++) {
       try {
         const res = attempt(withAuth);
-        if ((res.status === 429 || res.status === 503) && i + 1 < maxAttempts) {
-          const until = Date.now() + 250;
+        if (isTransientStatus(res.status) && i + 1 < maxAttempts) {
+          const delayMs = retryBackoffMs[i] || 500;
+          const until = Date.now() + delayMs;
           while (Date.now() < until) {
             // Brief backoff inside the dedicated Web Worker on transient
-            // HTTP 429/503 responses.
+            // HTTP 408/429/5xx responses.
           }
           continue;
         }
@@ -227,7 +231,8 @@ function performSyncXhr(url, isGcs, rangeHeader) {
       } catch (err) {
         lastErr = err;
         if (i + 1 < maxAttempts) {
-          const until = Date.now() + 250;
+          const delayMs = retryBackoffMs[i] || 500;
+          const until = Date.now() + delayMs;
           while (Date.now() < until) {
             // Brief backoff inside the dedicated Web Worker on transient
             // network/connection resets.

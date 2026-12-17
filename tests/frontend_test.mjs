@@ -113,7 +113,7 @@ class MockCanvasContext2D {
     this.ops.push(['clearRect', x, y, w, h]);
   }
   fillRect(x, y, w, h) {
-    this.ops.push(['fillRect', x, y, w, h]);
+    this.ops.push(['fillRect', x, y, w, h, String(this.fillStyle)]);
   }
   strokeRect(x, y, w, h) {
     this.ops.push([
@@ -174,7 +174,7 @@ class MockCanvasContext2D {
   }
   setLineDash() {}
   fillText(text, x, y) {
-    this.ops.push(['fillText', String(text), x, y]);
+    this.ops.push(['fillText', String(text), x, y, String(this.fillStyle)]);
   }
   strokeText() {}
   drawImage() {}
@@ -2396,17 +2396,17 @@ describe('Spindle Frontend & DOM Comprehensive Suite', () => {
     jumpMateSeg.click();
     assert.equal(state.selectedItem.data.pos, 10000100);
 
-    // 13. Keyboard Shortcuts Help Dialog (`?` / `Shift + /` and `Escape`), version badges (`v0.1.0`), and `,`/`<` + `.`/`>` panel toggles
-    assert.equal(context.window.SPINDLE_VERSION, '0.1.0');
+    // 13. Keyboard Shortcuts Help Dialog (`?` / `Shift + /` and `Escape`), version badges (`v0.2.0`), and `,`/`<` + `.`/`>` panel toggles
+    assert.equal(context.window.SPINDLE_VERSION, '0.2.0');
     assert.equal(
         context.document.getElementById('debug-toggle-version').textContent,
-        'v0.1.0');
+        'v0.2.0');
     assert.equal(
         context.document.getElementById('debug-popover-title').textContent,
-        'Spindle Genome Browser v0.1.0 Info');
+        'Spindle Genome Browser v0.2.0 Info');
     assert.equal(
         context.document.getElementById('shortcuts-version-pill').textContent,
-        'Spindle v0.1.0');
+        'Spindle v0.2.0');
     const shortcutsModalEl =
         context.document.getElementById('keyboard-shortcuts-modal');
     const debugPopoverEl =
@@ -18597,23 +18597,24 @@ describe('Chromosome Cytoband Ideogram Staining & Reference Resolution', () => {
        assert.strictEqual(xhr.status, 206);
        assert.strictEqual(sendCalls, 2);
 
-       // 4. Transient HTTP 503 retries once and recovers with 206.
+       // 4. Transient HTTP 500/502/503/504 retries and recovers with 206.
        sendCalls = 0;
-       script = [{status: 503}, {status: 206}];
+       script = [{status: 503}, {status: 502}, {status: 206}];
        xhr = ctx.performSyncXhr(testUrl, false, 'bytes=0-262143');
        assert.strictEqual(xhr.status, 206);
-       assert.strictEqual(sendCalls, 2);
+       assert.strictEqual(sendCalls, 3);
 
-       // 5. Persistent NetworkError stops after 2 attempts and rethrows.
+       // 5. Persistent NetworkError stops after 3 attempts and rethrows.
        sendCalls = 0;
        script = [
          {throwErr: new Error('NetworkError: reset 1')},
          {throwErr: new Error('NetworkError: reset 2')},
+         {throwErr: new Error('NetworkError: reset 3')},
        ];
        assert.throws(
            () => ctx.performSyncXhr(testUrl, false, 'bytes=0-262143'),
-           /NetworkError: reset 2/);
-       assert.strictEqual(sendCalls, 2);
+           /NetworkError: reset 3/);
+       assert.strictEqual(sendCalls, 3);
      });
 
   it('wasm_worker only attaches GCS Bearer token to exact https://storage.googleapis.com targets',
@@ -19570,7 +19571,7 @@ describe('Chromosome Cytoband Ideogram Staining & Reference Resolution', () => {
            href: 'https://google.github.io/spindle/',
          },
          initialSessionStorage: {
-           'spindle.gcs_access_token': 'ya29.preexisting-shared',
+           'spindle.gcs_access_token': 'mock-gcs-token-preexisting-shared',
          },
          showOpenFilePicker: async () => {
            sharedPickerCalls += 1;
@@ -19607,11 +19608,12 @@ describe('Chromosome Cytoband Ideogram Staining & Reference Resolution', () => {
        sharedCtx.openGcsAuthModal();
        assert.strictEqual(
            sharedEls.gcsAuthModal.classList.contains('hidden'), false);
-       await sharedCtx.saveGcsAccessToken('ya29.memory-only-shared');
-       assert.strictEqual(sharedState.gcsAccessToken, 'ya29.memory-only-shared');
+       await sharedCtx.saveGcsAccessToken('mock-gcs-token-memory-only-shared');
+       assert.strictEqual(
+           sharedState.gcsAccessToken, 'mock-gcs-token-memory-only-shared');
        assert.strictEqual(
            sharedSessionStorage.getItem('spindle.gcs_access_token'),
-           'ya29.preexisting-shared');
+           'mock-gcs-token-preexisting-shared');
 
        // File picker falls back to `<input type="file">` without calling
        // showOpenFilePicker or IndexedDB.
@@ -19719,11 +19721,11 @@ describe('Chromosome Cytoband Ideogram Staining & Reference Resolution', () => {
        dedCtx.openGcsAuthModal();
        assert.strictEqual(
            dedEls.gcsAuthModal.classList.contains('hidden'), false);
-       await dedCtx.saveGcsAccessToken('ya29.dedicated-token');
-       assert.strictEqual(dedState.gcsAccessToken, 'ya29.dedicated-token');
+       await dedCtx.saveGcsAccessToken('mock-gcs-token-dedicated');
+       assert.strictEqual(dedState.gcsAccessToken, 'mock-gcs-token-dedicated');
        assert.strictEqual(
            dedSessionStorage.getItem('spindle.gcs_access_token'),
-           'ya29.dedicated-token');
+           'mock-gcs-token-dedicated');
        await dedCtx.openLocalFilePicker();
        assert.strictEqual(dedicatedPickerCalls, 1);
        assert.ok(dedicatedIdbOpenCalls >= 1);
@@ -19744,6 +19746,662 @@ describe('Chromosome Cytoband Ideogram Staining & Reference Resolution', () => {
        sharedCtx.window.location.host = '';
        assert.strictEqual(sharedCtx.isSharedHostingOrigin(), false);
        assert.strictEqual(sharedCtx.isGcsTokenStorageAllowed(), true);
+     });
+
+  it('supports mobile responsive styles, auto-collapses drawers, and handles touch pan and pinch zoom',
+     async () => {
+       assert.ok(
+           stylesCssSource.includes('@media (max-width: 768px)'),
+           'styles.css should define a mobile media query at <= 768px');
+       assert.ok(
+           stylesCssSource.includes('height: 100dvh;'),
+           'styles.css should use 100dvh for mobile browser chrome');
+       assert.ok(
+           stylesCssSource.includes('touch-action: pan-y;'),
+           'styles.css should preserve native vertical scrolling on canvases');
+       assert.ok(
+           stylesCssSource.includes('max-width: calc(100vw - 16px);'),
+           'styles.css should constrain modals and popovers to phone width');
+       const mobileBlockIdx =
+           stylesCssSource.indexOf('@media (max-width: 768px)');
+       const mobileCss = stylesCssSource.slice(mobileBlockIdx);
+       assert.ok(
+           /\.inspector-panel-inner\s*\{\s*width:\s*100%;/.test(mobileCss),
+           'Mobile drawer should size .inspector-panel-inner to 100%');
+       assert.ok(
+           /\.workspace-grid\.sidebar-collapsed\s+\.inspector-panel\s*\{[^}]*width:\s*min\(340px,\s*88vw\);[^}]*opacity:\s*1;/
+               .test(mobileCss),
+           'Mobile collapsed drawer should override desktop width:0/opacity:0 so it slides out cleanly');
+
+       const env = createBrowserEnv();
+       const {context, exports} = env;
+       const {state, els} = exports;
+       await new Promise((r) => setTimeout(r, 20));
+
+       // Desktop viewport keeps sidebar state untouched.
+       context.window.innerWidth = 1280;
+       context.setSidebarCollapsed(false, {skipSync: true});
+       context.setTrackLibraryOpen(true, {skipSync: true});
+       context.collapseDrawersForMobileViewport();
+       assert.strictEqual(state.sidebarCollapsed, false);
+       assert.strictEqual(state.trackLibraryOpen, true);
+
+       // Mobile viewport collapses both drawers automatically.
+       context.window.innerWidth = 390;
+       context.collapseDrawersForMobileViewport();
+       assert.strictEqual(state.sidebarCollapsed, true);
+       assert.strictEqual(state.trackLibraryOpen, false);
+
+       // Configure canvas geometry and region data for touch gesture tests.
+       els.pileupCanvas.clientWidth = 390;
+       els.pileupCanvas.getBoundingClientRect = () =>
+           ({left: 0, top: 0, width: 390, height: 420});
+       state.contig = 'chr1';
+       state.start = 1001;
+       state.end = 1100;
+       state.data = {
+         contig: 'chr1',
+         contig_length: 100000,
+         start_0based: 500,
+         end_0based: 2000,
+         ref_seq: 'ACGT'.repeat(375),
+         bam_tracks: [],
+         vcf_tracks: [],
+         bed_tracks: [],
+         bigwig_tracks: [],
+         bedpe_tracks: [],
+         seg_tracks: [],
+         pangenome_tracks: [],
+       };
+       context.syncViewFromStartEnd();
+
+       const initialStart0 = state.viewStart0;
+       let prevented = 0;
+       const makeTouchEvent = (type, touches) => ({
+         type,
+         touches,
+         preventDefault() {
+           prevented += 1;
+         },
+       });
+
+       // 1-finger vertical drag yields to native vertical scrolling.
+       els.pileupCanvas.dispatchEvent(
+           makeTouchEvent('touchstart', [{clientX: 200, clientY: 100}]));
+       els.pileupCanvas.dispatchEvent(
+           makeTouchEvent('touchmove', [{clientX: 202, clientY: 160}]));
+       els.pileupCanvas.dispatchEvent(makeTouchEvent('touchend', []));
+       assert.strictEqual(state.viewStart0, initialStart0);
+       assert.strictEqual(prevented, 0);
+
+       // 1-finger horizontal drag pans the genomic viewport.
+       els.pileupCanvas.dispatchEvent(
+           makeTouchEvent('touchstart', [{clientX: 240, clientY: 120}]));
+       els.pileupCanvas.dispatchEvent(
+           makeTouchEvent('touchmove', [{clientX: 210, clientY: 122}]));
+       els.pileupCanvas.dispatchEvent(
+           makeTouchEvent('touchmove', [{clientX: 160, clientY: 122}]));
+       els.pileupCanvas.dispatchEvent(makeTouchEvent('touchend', []));
+       assert.ok(
+           state.viewStart0 > initialStart0,
+           'Dragging finger left should pan viewport right to higher coords');
+       assert.ok(prevented > 0);
+
+       // 2-finger pinch-out (fingers moving apart) zooms in (smaller bp span).
+       const spanBeforePinch = state.viewEnd0 - state.viewStart0;
+       els.pileupCanvas.dispatchEvent(makeTouchEvent('touchstart', [
+         {clientX: 150, clientY: 200},
+         {clientX: 250, clientY: 200},
+       ]));
+       els.pileupCanvas.dispatchEvent(makeTouchEvent('touchmove', [
+         {clientX: 100, clientY: 200},
+         {clientX: 300, clientY: 200},
+       ]));
+       els.pileupCanvas.dispatchEvent(makeTouchEvent('touchend', []));
+       const spanAfterPinchOut = state.viewEnd0 - state.viewStart0;
+       assert.ok(
+           spanAfterPinchOut < spanBeforePinch,
+           'Pinching fingers apart should zoom in and shrink bp span');
+
+       // 1-finger pan followed by placing a 2nd finger down and lifting both
+       // without pinching must still settle and clear wheelScrollingActive.
+       els.pileupCanvas.dispatchEvent(
+           makeTouchEvent('touchstart', [{clientX: 240, clientY: 120}]));
+       els.pileupCanvas.dispatchEvent(
+           makeTouchEvent('touchmove', [{clientX: 210, clientY: 122}]));
+       els.pileupCanvas.dispatchEvent(
+           makeTouchEvent('touchmove', [{clientX: 180, clientY: 122}]));
+       assert.strictEqual(state.wheelScrollingActive, true);
+       els.pileupCanvas.dispatchEvent(makeTouchEvent('touchstart', [
+         {clientX: 180, clientY: 122},
+         {clientX: 260, clientY: 122},
+       ]));
+       els.pileupCanvas.dispatchEvent(makeTouchEvent('touchend', []));
+       assert.strictEqual(
+           state.wheelScrollingActive, false,
+           'Lifting both fingers after pan->2nd-finger touchstart must settle');
+     });
+
+  it('assigns custom per-track colors via UI, renders accents/marks, and persists in YAML and stateless URLs',
+     async () => {
+       const env = createBrowserEnv();
+       const {context, exports} = env;
+       const {state, els} = exports;
+       await new Promise((r) => setTimeout(r, 20));
+
+       // Hex normalization and sanitization.
+       assert.strictEqual(context.normalizeTrackColor('#0fA'), '#00ffaa');
+       assert.strictEqual(context.normalizeTrackColor('#2563EB'), '#2563eb');
+       assert.strictEqual(context.normalizeTrackColor('red'), '');
+       assert.strictEqual(
+           context.normalizeTrackColor('#2563eb; background:red'), '');
+       assert.strictEqual(context.normalizeTrackColor(''), '');
+
+       // Create tracks and set a custom color on a BigWig, Coverage, BED, and
+       // BAM track.
+       const bwItem = {
+         id: 'trk-bw-color',
+         name: 'ATAC Signal',
+         type: 'bigwig',
+         path: 'https://example.org/atac.bw',
+         hidden: false,
+         trackColor: '',
+       };
+       const bamItem = {
+         id: 'trk-bam-color',
+         name: 'Tumor BAM',
+         type: 'bam',
+         path: 'https://example.org/tumor.bam',
+         hidden: false,
+         colorMode: 'none',
+         trackColor: '',
+       };
+       const bedItem = {
+         id: 'trk-bed-color',
+         name: 'Peaks',
+         type: 'bed',
+         path: 'https://example.org/peaks.bed',
+         hidden: false,
+         trackColor: '',
+       };
+       state.trackList = [bwItem, bamItem, bedItem];
+       state.activeSidebarTab = 'tracks';
+       state.selectedSettingsTrackId = bwItem.id;
+
+       // Config sidebar always renders the Selected Track card box (even on
+       // Default), collapses config sections by default, renders Default as
+       // first swatch (no Reset button, no hex text, and no free-form color
+       // input), and applies light swatches.
+       context.renderTrackSettingsPane();
+       assert.ok(
+           els.sidebarPaneTracks.querySelector('.track-settings-active-card'),
+           'Selected Track card box should always be rendered on Default');
+       assert.ok(
+           els.sidebarPaneTracks.innerHTML.includes('Selected Track'),
+           'Config sidebar heading should say Selected Track');
+       const collapseAllRow = els.sidebarPaneTracks.querySelector(
+           '.track-settings-collapse-all-row');
+       assert.ok(
+           collapseAllRow &&
+               collapseAllRow.querySelector(
+                   '[data-ts-action="toggle-all-config-sections"]'),
+           'Expand / Collapse All button should be placed below track color selection');
+       const collapsibleSecs = els.sidebarPaneTracks.querySelectorAll(
+           '.inspector-section.is-collapsible');
+       assert.ok(collapsibleSecs.length > 0);
+       assert.ok(
+           Array.from(collapsibleSecs)
+               .every((el) => el.classList.contains('is-collapsed')),
+           'Config sections should start collapsed by default');
+       assert.strictEqual(
+           els.sidebarPaneTracks.querySelector('[data-track-color-reset]'),
+           null, 'Reset button should not be rendered');
+       assert.strictEqual(
+           els.sidebarPaneTracks.querySelector('input[type="color"]'), null,
+           'Free-form color input should not be rendered');
+       const allSwatches = els.sidebarPaneTracks.querySelectorAll(
+           '[data-track-color-swatch]');
+       assert.strictEqual(allSwatches.length, 8);
+       assert.strictEqual(
+           allSwatches[0].dataset.trackColorSwatch, '',
+           'First swatch should be Default');
+       const swatchBtn = els.sidebarPaneTracks.querySelector(
+           '[data-track-color-swatch="#ede9fe"]');
+       assert.ok(
+           swatchBtn, 'Config sidebar should render light track color swatches');
+       swatchBtn.click();
+       assert.strictEqual(bwItem.trackColor, '#ede9fe');
+       const activeCard = els.sidebarPaneTracks.querySelector(
+           '.track-settings-active-card.has-track-color');
+       assert.ok(
+           activeCard,
+           'Active Track card in Config sidebar should be tinted with track color');
+
+       // Right-click context menu renders Default + light swatches (no color
+       // input) and applies on click.
+       context.openTrackContextMenu(bamItem, 120, 120);
+       assert.strictEqual(
+           els.trackContextMenu.querySelector('input[type="color"]'), null,
+           'Context menu should not render a free-form color input');
+       const ctxSwatch = els.trackContextMenu.querySelector(
+           '[data-track-color-swatch="#ccfbf1"]');
+       assert.ok(ctxSwatch, 'Context menu should render track color swatches');
+       ctxSwatch.click();
+       assert.strictEqual(bamItem.trackColor, '#ccfbf1');
+
+       // Tracks drawer row reflects the light background fill without shifting
+       // left borders.
+       state.theme = 'light';
+       context.renderUnifiedTrackRows();
+       const bwRow = els.unifiedTracksRows.querySelector(
+           '[data-track-id="trk-bw-color"]');
+       assert.ok(bwRow);
+       assert.strictEqual(bwRow.style.background, '#ede9fe');
+
+       // BAM uniform read color derives vivid mark color from light swatch when
+       // colorMode is 'none', but preserves semantic haplotype colors otherwise.
+       const pal = context.getPalette();
+       assert.strictEqual(
+           context.getReadColor(
+               {haplotype: 1}, pal, 'none', 'HP', bamItem.trackColor),
+           '#0d9488');
+       assert.strictEqual(
+           context.getReadColor(
+               {haplotype: 1}, pal, 'haplotype', 'HP', bamItem.trackColor),
+           pal.hp1);
+
+       // BEDPE uniform mode derives vivid mark color from light swatch or keeps
+       // explicit saturated hex.
+       assert.strictEqual(
+           context.resolveBedpeArcColor(
+               {chrom1: 'chr1', chrom2: 'chr1'}, 'uniform', 0, 1, true,
+               '#ffe4e6'),
+           '#e11d48');
+       assert.strictEqual(
+           context.resolveBedpeArcColor(
+               {chrom1: 'chr1', chrom2: 'chr1'}, 'uniform', 0, 1, true,
+               '#db2777'),
+           '#db2777');
+
+       // PNG and SVG snapshots preserve custom BAM header bar and gutter colors.
+       state.contig = 'chr1';
+       state.start = 1001;
+       state.end = 1100;
+       state.data = {
+         contig: 'chr1',
+         contig_length: 100000,
+         start: 1001,
+         end: 1100,
+         start_0based: 1000,
+         end_0based: 1100,
+         ref_seq: 'A'.repeat(100),
+         bam_tracks: [
+           {
+             track_index: 0,
+             uri: bamItem.path,
+             resolved_path: bamItem.path,
+             file_name: 'tumor.bam',
+             sample_name: 'Tumor BAM',
+             data: {
+               reads: [],
+               coverage: [],
+               approx_coverage: [],
+               splice_junctions: [],
+               hap_groups: [],
+               max_row: 0,
+               total_reads_in_region: 0,
+               sampled: false,
+               reads_skipped_zoom: false,
+             },
+           },
+         ],
+         vcf_tracks: [],
+         bed_tracks: [],
+         bigwig_tracks: [],
+         bedpe_tracks: [],
+         seg_tracks: [],
+         pangenome_tracks: [],
+       };
+       context.syncViewFromStartEnd();
+       const bamPanelStyle =
+           context.getTrackPanelStyle(bamItem.trackColor, state.theme);
+       const snapCanvas = context.buildCompositeSnapshotCanvas('Colored BAM');
+       const snapOps = snapCanvas.getContext('2d').ops;
+       const snapFillRectColors =
+           snapOps.filter((op) => op[0] === 'fillRect').map((op) => op[5]);
+       const snapFillTextColors =
+           snapOps.filter((op) => op[0] === 'fillText').map((op) => op[4]);
+       assert.ok(
+           snapFillRectColors.includes(bamPanelStyle.barBg),
+           'PNG snapshot BAM header should use custom barBg');
+       assert.ok(
+           snapFillRectColors.includes(bamPanelStyle.gutterBg),
+           'PNG snapshot BAM header gutter should use custom gutterBg');
+       assert.ok(
+           snapFillTextColors.includes(bamPanelStyle.text),
+           'PNG snapshot BAM header gutter label should use custom text color');
+       const snapSvg = context.buildCompositeSnapshotSvg('Colored BAM');
+       assert.ok(
+           snapSvg.includes(bamPanelStyle.barBg),
+           'SVG snapshot BAM header should use custom barBg');
+       assert.ok(
+           snapSvg.includes(bamPanelStyle.gutterBg),
+           'SVG snapshot BAM header gutter should use custom gutterBg');
+       assert.ok(
+           snapSvg.includes(bamPanelStyle.text),
+           'SVG snapshot BAM header gutter label should use custom text color');
+
+       // YAML export includes track_color only for tracks with a custom color.
+       const yamlOut = context.exportCurrentTracksYaml();
+       assert.ok(yamlOut.includes('track_color: "#ede9fe"'));
+       assert.ok(yamlOut.includes('track_color: "#ccfbf1"'));
+
+       // Stateless URL payload preserves trackColor via `tc`.
+       const payload = context.buildStatelessShareState();
+       const bwSpec = payload.tr.find((t) => t.p === bwItem.path);
+       const bedSpec = payload.tr.find((t) => t.p === bedItem.path);
+       assert.strictEqual(bwSpec.tc, '#ede9fe');
+       assert.strictEqual(bedSpec.tc, undefined);
+
+       // Clicking the first (Default) swatch clears trackColor cleanly while
+       // keeping the Active Track card box rendered.
+       const defaultSwatch = els.sidebarPaneTracks.querySelector(
+           '[data-track-color-swatch=""]');
+       assert.ok(defaultSwatch);
+       defaultSwatch.click();
+       assert.strictEqual(bwItem.trackColor, '');
+       assert.ok(
+           els.sidebarPaneTracks.querySelector('.track-settings-active-card'));
+     });
+
+  it('retries HTTP-200 masked transient BAM failures, skips 6x overscan, checks reads_skipped_zoom, and flags incomplete batch captures',
+     async () => {
+       const {context, exports} = createBrowserEnv();
+       const {state, els} = exports;
+       await new Promise((r) => setTimeout(r, 20));
+
+       const bamUri = 'https://example.org/batch_retry.bam';
+       const fastaUri = 'https://example.org/hg38.fa';
+       state.fastaUri = fastaUri;
+       state.trackList = [
+         {
+           id: 'bam-1',
+           type: 'bam',
+           path: bamUri,
+           name: 'Sample BAM',
+           hidden: false,
+           maxReads: 2000,
+           readVisibilityBp: 100000,
+         },
+       ];
+       context.syncDerivedTrackEntriesFromList();
+
+       // 1. Stale zoomed-out data (`reads_skipped_zoom: true`) must NOT pass
+       // readiness at a zoomed-in 200 bp viewport even when buffer bounds cover
+       // `[state.start, state.end]`.
+       state.contig = 'chr20';
+       state.start = 100000;
+       state.end = 100199;
+       state.loading = false;
+       state.abortController = null;
+       state.data = {
+         contig: 'chr20',
+         contig_length: 64444167,
+         start: 1,
+         end: 500000,
+         start_0based: 0,
+         end_0based: 500000,
+         _attemptedFastaUri: fastaUri,
+         _loadedFastaUri: fastaUri,
+         _fastWavePending: false,
+         bam_tracks: [
+           {
+             track_index: 0,
+             uri: bamUri,
+             resolved_path: bamUri,
+             _loading: false,
+             _revalidating: false,
+             _fetchFailed: false,
+             _bufStart0: 0,
+             _bufEnd0: 500000,
+             data: {
+               reads: [],
+               reads_skipped_zoom: true,
+             },
+           },
+         ],
+       };
+       assert.strictEqual(
+           context.window.areAllConfiguredTracksReadyForViewport('chr20'),
+           false,
+           'Stale zoomed-out BAM with reads_skipped_zoom=true must fail readiness at 200 bp');
+
+       // Mismatched BAM URI must also fail readiness.
+       state.data.bam_tracks[0].data.reads_skipped_zoom = false;
+       state.data.bam_tracks[0].uri = 'https://example.org/other.bam';
+       state.data.bam_tracks[0].resolved_path = 'https://example.org/other.bam';
+       assert.strictEqual(
+           context.window.areAllConfiguredTracksReadyForViewport('chr20'),
+           false, 'Mismatched BAM URI must fail readiness');
+
+       // 2. HTTP 200 response with empty `bam_tracks` and transient warning is
+       // automatically retried by `executeSingleSubQuery`, and static batch
+       // capture uses tight flanking padding rather than 6x panning overscan.
+       const batchTextarea =
+           context.document.getElementById('batch-loci-textarea');
+       const batchWidthInput =
+           context.document.getElementById('batch-default-width-input');
+       batchTextarea.value =
+           'chr20:100000-100199 LocusOK\nchr20:200000-200199 LocusBroken';
+       batchWidthInput.value = '200';
+       state.data.contigs = [{name: 'chr20', length: 64444167}];
+       context.updateBatchValidationUI();
+
+       assert.strictEqual(
+           context.isPermanentTrackWarning('BAM warning: HTTP 410 Gone'), true);
+       assert.strictEqual(
+           context.isPermanentTrackWarning(
+               'BAM warning: HTTP 416 Range Not Satisfiable'),
+           true);
+       assert.strictEqual(
+           context.isPermanentTrackWarning(
+               'BAM warning: Cached missing companion index for https://example.org/a.bam.bai'),
+           true);
+       assert.strictEqual(
+           context.isPermanentTrackWarning(
+               'BAM warning: HTTP Range GET failed: Operation timed out'),
+           false);
+
+       let locusOkBamCalls = 0;
+       let locusBrokenBamCalls = 0;
+       const observedBamSpans = [];
+       const origFetch = context.fetch;
+       context.fetch = async (url, init) => {
+         const u = String(url);
+         if (!u.startsWith('/api/region?')) return origFetch(url, init);
+         const params = new URLSearchParams(u.slice('/api/region?'.length));
+         const contig = params.get('contig') || 'chr20';
+         const qStart = Number(params.get('start')) || 1;
+         const qEnd = Number(params.get('end')) || (qStart + 199);
+         const hasBam = Boolean(params.get('bam'));
+         const isLocusOk = qStart <= 100199 && qEnd >= 100000;
+         const isLocusBroken = qStart <= 200199 && qEnd >= 200000;
+         if (hasBam && (isLocusOk || isLocusBroken)) {
+           observedBamSpans.push(qEnd - qStart + 1);
+         }
+
+         if (hasBam && isLocusOk) {
+           locusOkBamCalls++;
+           if (locusOkBamCalls <= 2) {
+             // Simulate backend masking a transient GCS timeout as HTTP 200
+             // with empty bam_tracks + warning.
+             return {
+               ok: true,
+               status: 200,
+               async json() {
+                 return {
+                   contig,
+                   contig_length: 64444167,
+                   start: qStart,
+                   end: qEnd,
+                   start_0based: qStart - 1,
+                   end_0based: qEnd,
+                   ref_seq: 'A'.repeat(qEnd - qStart + 1),
+                   contigs: [{name: 'chr20', length: 64444167}],
+                   bam_tracks: [],
+                   warnings: [
+                     'BAM warning: HTTP Range GET failed: Operation timed out',
+                   ],
+                 };
+               },
+             };
+           }
+         }
+
+         if (hasBam && isLocusBroken) {
+           locusBrokenBamCalls++;
+           // Simulate a permanent failure so retries cannot recover it.
+           return {
+             ok: true,
+             status: 200,
+             async json() {
+               return {
+                 contig,
+                 contig_length: 64444167,
+                 start: qStart,
+                 end: qEnd,
+                 start_0based: qStart - 1,
+                 end_0based: qEnd,
+                 ref_seq: 'A'.repeat(qEnd - qStart + 1),
+                 contigs: [{name: 'chr20', length: 64444167}],
+                 bam_tracks: [],
+                 warnings: ['BAM warning: HTTP 404 accessing batch_retry.bam'],
+               };
+             },
+           };
+         }
+
+         return {
+           ok: true,
+           status: 200,
+           async json() {
+             return {
+               contig,
+               contig_length: 64444167,
+               start: qStart,
+               end: qEnd,
+               start_0based: qStart - 1,
+               end_0based: qEnd,
+               ref_seq: 'A'.repeat(qEnd - qStart + 1),
+               contigs: [{name: 'chr20', length: 64444167}],
+               bam_tracks: hasBam ? [
+                 {
+                   track_index: 0,
+                   uri: bamUri,
+                   resolved_path: bamUri,
+                   file_name: 'batch_retry.bam',
+                   sample_name: 'Sample BAM',
+                   data: {
+                     reads: [
+                       {
+                         read_name: 'recovered_read',
+                         flag: 99,
+                         pos: 100050,
+                         end_pos: 100150,
+                         mapq: 60,
+                         is_reverse: false,
+                         is_paired: true,
+                         is_proper_pair: true,
+                         is_duplicate: false,
+                         is_supplementary: false,
+                         spans: [{start: 100050, end: 100150}],
+                         mismatches: [],
+                         insertions: [],
+                         deletions: [],
+                         ref_skips: [],
+                         row: 0,
+                       },
+                     ],
+                     coverage: [{pos: 100100, depth: 30, a: 30}],
+                     approx_coverage: [],
+                     splice_junctions: [],
+                     total_reads_in_region: 1,
+                     sampled: false,
+                     reads_skipped_zoom: false,
+                     max_row: 1,
+                   },
+                 },
+               ] : [],
+               warnings: [],
+             };
+           },
+         };
+       };
+
+       const bannerTextsBySnap = [];
+       context.document.onCanvasToBlob = (outCanvas) => {
+         const texts = outCanvas.getContext('2d')
+                           .ops.filter((op) => op[0] === 'fillText')
+                           .map((op) => op[1]);
+         bannerTextsBySnap.push(texts);
+       };
+
+       await context.window.runBatchSnapshotCapture();
+       context.document.onCanvasToBlob = null;
+       context.fetch = origFetch;
+
+       assert.strictEqual(
+           locusOkBamCalls, 3,
+           'Transient HTTP-200 missing BAM should be retried twice and succeed on attempt 3');
+       assert.strictEqual(
+           locusBrokenBamCalls, 1,
+           'Permanent HTTP 404 BAM failure must stop retrying early instead of re-fetching 3 more times');
+       assert.ok(
+           observedBamSpans.every((sp) => sp <= 400),
+           `Expected batch static BAM span <= 400 bp (no 6x overscan), got ${
+               observedBamSpans.join(', ')}`);
+       assert.strictEqual(bannerTextsBySnap.length, 2);
+       assert.strictEqual(
+           bannerTextsBySnap[0].some((t) => t.includes('1 reads in view')),
+           true, 'Recovered locus must render loaded BAM read');
+       assert.strictEqual(
+           bannerTextsBySnap[0].some((t) => t.includes('Incomplete track load')),
+           false, 'Recovered locus must not have incomplete warning');
+       assert.strictEqual(
+           bannerTextsBySnap[1].some((t) => t.includes('Incomplete track load')),
+           true, 'Unrecovered locus must be flagged in snapshot header');
+       assert.ok(
+           els.batchProgressStatus.textContent.includes('1 incomplete'),
+           `Expected batch status to mention 1 incomplete, got: ${
+               els.batchProgressStatus.textContent}`);
+
+       // 3. Contact sheet HTML highlights incomplete captures cleanly.
+       const sheetHtml = context.buildBatchContactSheetHtml([
+         {
+           contig: 'chr20',
+           start: 100000,
+           end: 100199,
+           spanBp: 200,
+           kind: 'region',
+           label: 'LocusOK',
+           fileName: '001.png',
+           incomplete: false,
+         },
+         {
+           contig: 'chr20',
+           start: 200000,
+           end: 200199,
+           spanBp: 200,
+           kind: 'region',
+           label: 'LocusBroken',
+           fileName: '002.png',
+           incomplete: true,
+           incompleteWarning: 'BAM warning: HTTP 404',
+         },
+       ]);
+       assert.ok(sheetHtml.includes('1 incomplete'));
+       assert.ok(sheetHtml.includes('is-incomplete'));
+       assert.ok(sheetHtml.includes('Incomplete'));
      });
 });
 

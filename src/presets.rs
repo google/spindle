@@ -349,6 +349,8 @@ struct RawTrackProperties {
     name: Option<String>,
     #[serde(default, alias = "color", skip_serializing_if = "Option::is_none")]
     pub color_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_color: Option<String>,
     #[serde(default, alias = "group", skip_serializing_if = "Option::is_none")]
     pub group_by: Option<String>,
     #[serde(default, alias = "sort", skip_serializing_if = "Option::is_none")]
@@ -475,6 +477,8 @@ pub struct TrackSpec {
     pub hidden: bool,
     #[serde(default, alias = "color", skip_serializing_if = "Option::is_none")]
     pub color_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_color: Option<String>,
     #[serde(default, alias = "group", skip_serializing_if = "Option::is_none")]
     pub group_by: Option<String>,
     #[serde(default, alias = "sort", skip_serializing_if = "Option::is_none")]
@@ -668,6 +672,27 @@ pub struct TracksYamlConfig {
     pub presets: Vec<DatasetPreset>,
 }
 
+/// Validates and normalizes a `#rgb` or `#rrggbb` hex track color string to
+/// lowercase `#rrggbb`. Returns `None` for empty or invalid values.
+fn normalize_hex_track_color(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let hex = trimmed.strip_prefix('#')?;
+    if hex.len() == 3 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        let mut out = String::with_capacity(7);
+        out.push('#');
+        for ch in hex.chars() {
+            let lower = ch.to_ascii_lowercase();
+            out.push(lower);
+            out.push(lower);
+        }
+        return Some(out);
+    }
+    if hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Some(format!("#{}", hex.to_ascii_lowercase()));
+    }
+    None
+}
+
 impl RawTrackProperties {
     fn into_track_spec(self, explicit_name: Option<String>) -> TrackSpec {
         let path = self.path.trim().to_string();
@@ -685,6 +710,7 @@ impl RawTrackProperties {
                 .color_mode
                 .map(|c| c.trim().to_ascii_lowercase())
                 .filter(|c| !c.is_empty()),
+            track_color: self.track_color.and_then(|c| normalize_hex_track_color(&c)),
             group_by: self
                 .group_by
                 .map(|g| g.trim().to_ascii_lowercase())

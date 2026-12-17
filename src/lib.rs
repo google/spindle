@@ -44,7 +44,7 @@ use crate::vcf::{VcfCallBin, VcfInfoFieldMeta, VcfVariantRecord};
 use serde::Serialize;
 
 /// Semantic version of Spindle Genome Browser.
-pub const SPINDLE_VERSION: &str = "0.1.0";
+pub const SPINDLE_VERSION: &str = "0.2.0";
 
 /// Default maximum safe `/api/region` JSON response payload size (`24 MiB`), leaving 8 MiB of
 /// headroom below Cloud Run's 32 MiB (`33,554,432` byte) HTTP/1.1 response size limit.

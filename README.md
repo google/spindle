@@ -13,6 +13,11 @@ backend server required.
 > Download `spindle_standalone.html` from
 > [Releases](https://github.com/google/spindle/releases).
 
+> [!NOTE]
+> Spindle is experimental beta software under active development. You may run
+> into bugs or breaking changes. We welcome feedback, bug reports, and pull
+> requests; see [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
+
 [![Spindle Genome Browser showing chr20 cytoband ideogram, MANE gene exons, PacBio Revio 5mC phased reads and coverage, and Illumina mRNA-seq Sashimi splice junctions](docs/spindle_screenshot.png)](https://google.github.io/spindle/)
 
 ## Key Features

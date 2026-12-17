@@ -14,7 +14,7 @@
 
 // Interactive HTML5 Canvas Genome Browser Frontend
 
-const SPINDLE_VERSION = '0.1.0';
+const SPINDLE_VERSION = '0.2.0';
 if (typeof window !== 'undefined') {
   window.SPINDLE_VERSION = SPINDLE_VERSION;
 }
@@ -893,6 +893,305 @@ function getBamTrackObservedCapabilities(bamItem, data = state.data) {
     availableTags,
   };
   return entry.cachedResult;
+}
+
+const TRACK_COLOR_SWATCHES = [
+  {hex: '', label: 'Default', borderHex: '', markHex: ''},
+  {hex: '#ffe4e6', label: 'Light Rose', borderHex: '#fb7185', markHex: '#e11d48'},
+  {
+    hex: '#ffedd5',
+    label: 'Light Orange',
+    borderHex: '#fb923c',
+    markHex: '#ea580c',
+  },
+  {
+    hex: '#fef3c7',
+    label: 'Light Amber',
+    borderHex: '#fbbf24',
+    markHex: '#d97706',
+  },
+  {
+    hex: '#dcfce7',
+    label: 'Light Green',
+    borderHex: '#4ade80',
+    markHex: '#16a34a',
+  },
+  {hex: '#ccfbf1', label: 'Light Teal', borderHex: '#2dd4bf', markHex: '#0d9488'},
+  {hex: '#dbeafe', label: 'Light Blue', borderHex: '#60a5fa', markHex: '#3b82f6'},
+  {
+    hex: '#ede9fe',
+    label: 'Light Purple',
+    borderHex: '#a78bfa',
+    markHex: '#7c3aed',
+  },
+];
+
+/**
+ * Validates and normalizes a `#rgb` or `#rrggbb` per-track custom color string
+ * to lowercase `#rrggbb`, returning `''` when unset or invalid.
+ * @param {*} raw
+ * @return {string}
+ */
+function normalizeTrackColor(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  if (/^#[0-9a-f]{6}$/.test(s)) return s;
+  if (/^#[0-9a-f]{3}$/.test(s)) {
+    return `#${s[1]}${s[1]}${s[2]}${s[2]}${s[3]}${s[3]}`;
+  }
+  return '';
+}
+
+/**
+ * Parses a `#rrggbb` color into `{r, g, b}` channels (0..255).
+ * @param {string} hex
+ * @return {?{r: number, g: number, b: number}}
+ */
+function parseHexRgb(hex) {
+  const norm = normalizeTrackColor(hex);
+  if (!norm) return null;
+  return {
+    r: parseInt(norm.slice(1, 3), 16),
+    g: parseInt(norm.slice(3, 5), 16),
+    b: parseInt(norm.slice(5, 7), 16),
+  };
+}
+
+/**
+ * Formats integer RGB channels (0..255) into a lowercase `#rrggbb` hex string.
+ * @param {number} r
+ * @param {number} g
+ * @param {number} b
+ * @return {string}
+ */
+function rgbToHex(r, g, b) {
+  const clamp = (v) =>
+      Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return `#${clamp(r)}${clamp(g)}${clamp(b)}`;
+}
+
+/**
+ * Linearly blends two `#rrggbb` colors (`weightB` in `[0, 1]`).
+ * @param {string} hexA
+ * @param {string} hexB
+ * @param {number} weightB
+ * @return {string}
+ */
+function mixHexColors(hexA, hexB, weightB) {
+  const a = parseHexRgb(hexA);
+  const b = parseHexRgb(hexB);
+  if (!a || !b) return normalizeTrackColor(hexB) || normalizeTrackColor(hexA);
+  const t = Math.max(0, Math.min(1, Number(weightB) || 0));
+  return rgbToHex(
+      a.r + (b.r - a.r) * t,
+      a.g + (b.g - a.g) * t,
+      a.b + (b.b - a.b) * t,
+  );
+}
+
+/**
+ * Computes WCAG relative luminance in `[0, 1]` for a `#rrggbb` color.
+ * @param {string} hex
+ * @return {number}
+ */
+function getHexRelativeLuminance(hex) {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return 0.5;
+  const lin = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * lin(rgb.r) + 0.7152 * lin(rgb.g) + 0.0722 * lin(rgb.b);
+}
+
+/**
+ * Derives a vivid, legible data-mark color from a track's custom color so light
+ * pastel swatches produce crisp BigWig, Coverage, BED, BEDPE, and BAM marks.
+ * @param {*} rawColor
+ * @param {string=} theme
+ * @return {string}
+ */
+function getTrackMarkColor(rawColor, theme = state.theme) {
+  const norm = normalizeTrackColor(rawColor);
+  if (!norm) return '';
+  const isLight = theme === 'light';
+  const preset = TRACK_COLOR_SWATCHES.find((sw) => sw.hex && sw.hex === norm);
+  if (preset && preset.markHex) {
+    return isLight ? preset.markHex :
+                     mixHexColors(preset.hex, preset.markHex, 0.35);
+  }
+  const rgb = parseHexRgb(norm);
+  if (!rgb) return norm;
+  const r = rgb.r / 255;
+  const g = rgb.g / 255;
+  const b = rgb.b / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let h = 0;
+  let s = 0;
+  let l = (max + min) / 2;
+  if (max !== min) {
+    const d = max - min;
+    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    if (max === r) {
+      h = (g - b) / d + (g < b ? 6 : 0);
+    } else if (max === g) {
+      h = (b - r) / d + 2;
+    } else {
+      h = (r - g) / d + 4;
+    }
+    h /= 6;
+  }
+  if (isLight && l > 0.62) {
+    l = 0.44;
+    if (s > 0.08) s = Math.max(s, 0.58);
+  } else if (!isLight && l < 0.45) {
+    l = 0.62;
+  } else {
+    return norm;
+  }
+  const hue2rgb = (p, q, t) => {
+    let tt = t;
+    if (tt < 0) tt += 1;
+    if (tt > 1) tt -= 1;
+    if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+    if (tt < 1 / 2) return q;
+    if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+    return p;
+  };
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  return rgbToHex(
+      hue2rgb(p, q, h + 1 / 3) * 255,
+      hue2rgb(p, q, h) * 255,
+      hue2rgb(p, q, h - 1 / 3) * 255,
+  );
+}
+
+/**
+ * Computes theme-aware surface, accent border, and contrasting text colors for
+ * a track's left gutter, BAM sticky bar, Tracks drawer row, and Config panel.
+ * @param {*} rawColor
+ * @param {string=} theme
+ * @return {?{
+ *   hex: string,
+ *   mark: string,
+ *   gutterBg: string,
+ *   border: string,
+ *   barBg: string,
+ *   rowBg: string,
+ *   cardBg: string,
+ *   text: string,
+ *   subText: string,
+ *   gripColor: string
+ * }}
+ */
+function getTrackPanelStyle(rawColor, theme = state.theme) {
+  const norm = normalizeTrackColor(rawColor);
+  if (!norm) return null;
+  const isLight = theme === 'light';
+  const preset = TRACK_COLOR_SWATCHES.find((sw) => sw.hex && sw.hex === norm);
+  const mark = getTrackMarkColor(norm, theme);
+  if (isLight) {
+    const isDarkFill = getHexRelativeLuminance(norm) < 0.35;
+    const borderCol = isDarkFill ?
+        mixHexColors(norm, '#000000', 0.28) :
+        ((preset && preset.borderHex) || mark);
+    return {
+      hex: norm,
+      mark,
+      gutterBg: norm,
+      border: borderCol,
+      barBg: isDarkFill ? mixHexColors('#f8fafc', norm, 0.22) :
+                          mixHexColors('#f8fafc', norm, 0.60),
+      rowBg: isDarkFill ? mixHexColors('#ffffff', norm, 0.20) : norm,
+      cardBg: isDarkFill ? mixHexColors('#ffffff', norm, 0.16) :
+                           mixHexColors('#ffffff', norm, 0.85),
+      text: isDarkFill ? '#f8fafc' : '#0f172a',
+      subText: isDarkFill ? '#e2e8f0' : '#334155',
+      gripColor: isDarkFill ? '#cbd5e1' : '#475569',
+    };
+  }
+  return {
+    hex: norm,
+    mark,
+    gutterBg: mixHexColors('#111722', norm, 0.24),
+    border: (preset && preset.borderHex) || norm,
+    barBg: mixHexColors('#162032', norm, 0.18),
+    rowBg: mixHexColors('#0f1520', norm, 0.22),
+    cardBg: mixHexColors('#111722', norm, 0.20),
+    text: '#f1f5f9',
+    subText: '#cbd5e1',
+    gripColor: '#cbd5e1',
+  };
+}
+
+/**
+ * Converts a normalized `#rrggbb` hex color to an `rgba(r, g, b, alpha)` string.
+ * @param {string} hex
+ * @param {number} alpha
+ * @return {string}
+ */
+function hexColorWithAlpha(hex, alpha) {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return '';
+  const a = Math.max(0, Math.min(1, Number(alpha) || 0));
+  return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${a})`;
+}
+
+/**
+ * Builds the evenly-spaced curated swatch row HTML used in both the sidebar
+ * Config pane and the right-click track context menu. The first swatch
+ * represents the Default (unset) track appearance.
+ * @param {string=} currentColor
+ * @param {{extraClass: (string|undefined)}=} opts
+ * @return {string}
+ */
+function buildTrackColorPickerHtml(currentColor = '', opts = {}) {
+  const norm = normalizeTrackColor(currentColor);
+  const extraClass = opts.extraClass ? ` ${opts.extraClass}` : '';
+  const swatchesHtml =
+      TRACK_COLOR_SWATCHES
+          .map((sw) => {
+            const isDefault = sw.hex === '';
+            const active = norm === sw.hex ? ' is-active' : '';
+            const defCls = isDefault ? ' is-default' : '';
+            const bgStyle = isDefault ? '' : ` style="background:${sw.hex};"`;
+            const aria = isDefault ? 'Use default track color' :
+                                     `Set track color to ${sw.label}`;
+            return `<button type="button" class="track-color-swatch${defCls}${
+                active}" data-track-color-swatch="${sw.hex}"${bgStyle} title="${
+                sw.label}" aria-label="${aria}" aria-pressed="${
+                norm === sw.hex}"></button>`;
+          })
+          .join('');
+  return `
+    <div class="track-color-picker-row${extraClass}">
+      ${swatchesHtml}
+    </div>
+  `;
+}
+
+/**
+ * Updates a track's custom color (`item.trackColor`), invalidates the pileup
+ * cache, updates Track list / Config UI, syncs shareable URLs, and re-renders.
+ * @param {?Object<string, *>} item
+ * @param {*} rawColor
+ * @param {{skipRenderSettings: (boolean|undefined)}=} opts
+ */
+function setTrackCustomColor(item, rawColor, opts = {}) {
+  if (!item) return;
+  const nextColor = normalizeTrackColor(rawColor);
+  if ((item.trackColor || '') === nextColor) return;
+  item.trackColor = nextColor;
+  invalidatePileupCache();
+  renderUnifiedTrackRows();
+  if (!opts.skipRenderSettings && state.activeSidebarTab === 'tracks' &&
+      state.selectedSettingsTrackId === item.id) {
+    renderTrackSettingsPane();
+  }
+  syncUrlPermalink();
+  renderAllCanvases();
 }
 
 /**
@@ -9590,6 +9889,7 @@ function duplicateTrackById(trackId) {
       parentId: dupItem.id,
       parentName: dupName,
       hidden: origCov ? Boolean(origCov.hidden) : false,
+      trackColor: origCov ? normalizeTrackColor(origCov.trackColor) : '',
       showSpliceJunctions: dupItem.showSpliceJunctions !== false,
       minSpliceJunctionReads:
           normalizeMinSpliceJunctionReads(dupItem.minSpliceJunctionReads),
@@ -11751,10 +12051,17 @@ window.formatBedpeCapLabel = formatBedpeCapLabel;
  * @param {number} minScore
  * @param {number} maxScore
  * @param {boolean} isLight
+ * @param {string=} customTrackColor
  * @return {string}
  */
-function resolveBedpeArcColor(rec, colorMode, minScore, maxScore, isLight) {
+function resolveBedpeArcColor(
+    rec, colorMode, minScore, maxScore, isLight, customTrackColor = '') {
   const mode = normalizeBedpeColorMode(colorMode, 'auto');
+  const normCustom =
+      getTrackMarkColor(customTrackColor, isLight ? 'light' : 'dark');
+  if (mode === 'uniform' && normCustom) {
+    return normCustom;
+  }
   if (mode === 'auto' && rec.color_rgb) {
     const parts = String(rec.color_rgb).split(',').map((s) => Number(s.trim()));
     if (parts.length === 3 && parts.every((v) => Number.isFinite(v))) {
@@ -11800,7 +12107,7 @@ function resolveBedpeArcColor(rec, colorMode, minScore, maxScore, isLight) {
     const b = Math.round(248 + (182 - 248) * t);
     return `rgb(${r}, ${g}, ${b})`;
   }
-  return isLight ? '#db2777' : '#f472b6';
+  return normCustom || (isLight ? '#db2777' : '#f472b6');
 }
 
 /**
@@ -11897,8 +12204,9 @@ function buildBedpeVisibleArcs(
   const out = [];
   for (const cand of candidates) {
     const {rec, isTrans} = cand;
-    const color =
-        resolveBedpeArcColor(rec, colorMode, minScore, maxScore, isLight);
+    const color = resolveBedpeArcColor(
+        rec, colorMode, minScore, maxScore, isLight,
+        sec.item && sec.item.trackColor);
     if (isTrans) {
       const aStart = cand.useAnchor2 ? rec.start2 : rec.start1;
       const aEnd = cand.useAnchor2 ? rec.end2 : rec.end1;
@@ -12861,6 +13169,10 @@ function buildStatelessShareState() {
         t: t.type,
         h: Boolean(t.hidden),
       };
+      const normTrackCol = normalizeTrackColor(t.trackColor);
+      if (normTrackCol) {
+        item.tc = normTrackCol;
+      }
       if (t.type === 'coverage') {
         item.pa = t.parentName || '';
         if (t.showSpliceJunctions === false) {
@@ -13234,6 +13546,7 @@ function applyStatelessStatePayload(payload, overrideRegion = null) {
           name: t.n || '',
           type: t.t || 'auto',
           hidden: Boolean(t.h),
+          track_color: normalizeTrackColor(t.tc),
           parent: t.pa || '',
           path: t.p || '',
           color_mode: normalizeBamColorMode(t.cm, 'haplotype'),
@@ -13587,6 +13900,29 @@ function restoreUiPaneState(saved) {
   }
   saveUiPaneStateToStorage();
   syncUrlPermalink();
+}
+
+const MOBILE_VIEWPORT_MAX_WIDTH = 768;
+
+/**
+ * Returns whether the current viewport is narrow enough to use mobile drawer
+ * and touch layout behavior.
+ * @return {boolean}
+ */
+function isMobileViewport() {
+  return typeof window !== 'undefined' &&
+      typeof window.innerWidth === 'number' && window.innerWidth > 0 &&
+      window.innerWidth <= MOBILE_VIEWPORT_MAX_WIDTH;
+}
+
+/**
+ * Collapses side drawers on initial load for narrow mobile viewports so tracks
+ * immediately occupy 100% of the screen width.
+ */
+function collapseDrawersForMobileViewport() {
+  if (!isMobileViewport()) return;
+  setSidebarCollapsed(true, {skipSync: true});
+  setTrackLibraryOpen(false, {skipSync: true});
 }
 
 /**
@@ -16121,7 +16457,7 @@ function formatTrackRowSummaryPill(item) {
  * @param {boolean=} defaultCollapsed
  * @return {boolean}
  */
-function isConfigSectionCollapsed(sectionKey, defaultCollapsed = false) {
+function isConfigSectionCollapsed(sectionKey, defaultCollapsed = true) {
   if (state.collapsedConfigSections &&
       typeof state.collapsedConfigSections === 'object' &&
       Object.prototype.hasOwnProperty.call(
@@ -16145,15 +16481,17 @@ function isConfigSectionCollapsed(sectionKey, defaultCollapsed = false) {
  */
 function renderCollapsibleInspectorSection(
     sectionKey, titleHtml, subtitleHtml, bodyHtml, opts = {}) {
-  const isCollapsed =
-      isConfigSectionCollapsed(sectionKey, Boolean(opts.defaultCollapsed));
+  const defaultCollapsed = opts.defaultCollapsed !== undefined ?
+      Boolean(opts.defaultCollapsed) :
+      true;
+  const isCollapsed = isConfigSectionCollapsed(sectionKey, defaultCollapsed);
   const subIdAttr =
       opts.subtitleId ? ` id="${escapeAttr(opts.subtitleId)}"` : '';
   return `
     <div class="inspector-section is-collapsible ${
       isCollapsed ? 'is-collapsed' : ''}" data-config-section="${
       escapeAttr(sectionKey)}" data-default-collapsed="${
-      opts.defaultCollapsed ? 'true' : 'false'}">
+      defaultCollapsed ? 'true' : 'false'}">
       <button type="button" class="inspector-heading-row inspector-section-toggle" data-ts-action="toggle-config-section" data-section="${
       escapeAttr(sectionKey)}" aria-expanded="${
   !isCollapsed}" title="${
@@ -16248,14 +16586,19 @@ function renderTrackSettingsPane() {
   const covHiddenForSj =
       Boolean(selectedItem.type === 'bam' && linkedCov && linkedCov.hidden);
 
+  const activeTrackPanelStyle =
+      getTrackPanelStyle(selectedItem.trackColor, state.theme);
+  const activeCardStyleAttr = activeTrackPanelStyle ?
+      ` style="background:${activeTrackPanelStyle.cardBg};border-color:${
+          hexColorWithAlpha(activeTrackPanelStyle.border, 0.35)};border-left-color:${
+          activeTrackPanelStyle.border};"` :
+      '';
   let html = `
-    <div class="inspector-section">
+    <div class="inspector-section track-settings-active-card${
+      activeTrackPanelStyle ? ' has-track-color' : ''}"${activeCardStyleAttr}>
       <div class="inspector-heading-row">
-        <h2 class="inspector-heading">Active Track</h2>
+        <h2 class="inspector-heading">Selected Track</h2>
         <div class="inspector-heading-actions">
-          <button type="button" class="btn-config-collapse-all" data-ts-action="toggle-all-config-sections" title="Expand or collapse all option sections below">
-            Expand / Collapse All
-          </button>
           <span class="track-type-badge type-${badgeType}">${
       escapeAttr(badgeLabel)}</span>
         </div>
@@ -16280,8 +16623,7 @@ function renderTrackSettingsPane() {
       </div>
       <div class="track-settings-field-group">
         <div class="track-settings-label-row">
-          <span class="track-settings-field-label">Display Nickname</span>
-          <span class="track-settings-field-sub">Left gutter label</span>
+          <span class="track-settings-field-label">Display name</span>
         </div>
         <input
           type="text"
@@ -16303,6 +16645,17 @@ function renderTrackSettingsPane() {
           spellcheck="false"
         />
       </div>
+      <div class="track-settings-field-group">
+        <div class="track-settings-label-row">
+          <span class="track-settings-field-label">Track Color</span>
+        </div>
+        ${buildTrackColorPickerHtml(selectedItem.trackColor)}
+      </div>
+    </div>
+    <div class="track-settings-collapse-all-row">
+      <button type="button" class="btn-config-collapse-all" data-ts-action="toggle-all-config-sections" title="Expand or collapse all option sections below">
+        Expand / Collapse All
+      </button>
     </div>
   `;
 
@@ -16610,9 +16963,6 @@ function renderTrackSettingsPane() {
     const bamFilteringSub = activeFilterSummaryParts.length > 0 ?
         escapeAttr(activeFilterSummaryParts.join(' \u00b7 ')) :
         'All reads';
-    const hasActiveBamFilter = curQuickConsensus || isMapqActive ||
-        curDupMode !== 'hide' || curSuppMode !== 'show' ||
-        curNormalReadsMode !== 'show';
 
     const displaySizeLabel = curSize === 'normal' ?
         'Normal' :
@@ -17002,8 +17352,7 @@ function renderTrackSettingsPane() {
                 ''}" data-ts-action="normal-reads-mode" data-val="hide">Hide</button>
           </div>
         </div>
-      `,
-        {defaultCollapsed: !hasActiveBamFilter});
+      `);
 
     html += renderCollapsibleInspectorSection(
         'bam_base_mods', 'Base Modifications (MM/ML)',
@@ -17075,8 +17424,7 @@ function renderTrackSettingsPane() {
         </div>
         ` :
                 ''}
-      `,
-        {defaultCollapsed: curBaseMods === 'off'});
+      `);
 
     html += renderCollapsibleInspectorSection(
         'bam_color', 'Color Reads By',
@@ -17254,8 +17602,7 @@ function renderTrackSettingsPane() {
           </button>
         </div>
         ${curGroup === 'tag' && curColor !== 'tag' ? customTagEditorHtml : ''}
-      `,
-        {defaultCollapsed: curGroup === 'haplotype' || curGroup === 'none'});
+      `);
 
     html += renderCollapsibleInspectorSection(
         'bam_sort', 'Sort Reads By',
@@ -17335,8 +17682,7 @@ function renderTrackSettingsPane() {
             <span class="track-settings-pill-hint">TLEN</span>
           </button>
         </div>
-      `,
-        {defaultCollapsed: curSort === 'start'});
+      `);
   } else if (selectedItem.type === 'vcf') {
     const vTrack = getVcfTracks(state.data)
                        .find(
@@ -17913,8 +18259,7 @@ function renderTrackSettingsPane() {
                   })
                   .join('')}
         </div>
-      `,
-          {defaultCollapsed: curInfoTypeList.length === 0});
+      `);
     }
 
     html += renderCollapsibleInspectorSection(
@@ -18240,8 +18585,7 @@ function renderTrackSettingsPane() {
           </div>
         </div>` :
                   ''}
-      `,
-          {defaultCollapsed: curInfoRules.length === 0});
+      `);
     }
 
     if (curFormatRules.length > 0 || quickAddFormatCandidates.length > 0) {
@@ -18302,8 +18646,7 @@ function renderTrackSettingsPane() {
           </div>
         </div>` :
                   ''}
-      `,
-          {defaultCollapsed: curFormatRules.length === 0});
+      `);
     }
   } else if (selectedItem.type === 'bed') {
     const dTrack =
@@ -19169,6 +19512,14 @@ function renderTrackSettingsPane() {
       scheduleRender();
     });
   }
+
+  // Bind Track Color swatches
+  els.sidebarPaneTracks.querySelectorAll('[data-track-color-swatch]')
+      .forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setTrackCustomColor(selectedItem, btn.dataset.trackColorSwatch || '');
+        });
+      });
 
   // Bind BAM Max Reads dropdown
   const maxReadsSelectEl =
@@ -21616,69 +21967,11 @@ function buildCompositeSnapshotCanvas(customLabel = '') {
   // Paint BAM track header bars onto the snapshot (since the live UI renders
   // them in the DOM overlay `#bam-sticky-headers-layer`).
   if (state.data) {
-    const layout = computePileupLayout(state.data);
     const cssW = Math.round(outCanvas.width / dpr);
-    const left = state.leftMargin;
-    const viewStart0 = Number.isFinite(state.viewStart0) ?
-        state.viewStart0 :
-        Math.max(0, state.start - 1);
-    const viewEnd0 =
-        Number.isFinite(state.viewEnd0) && state.viewEnd0 > viewStart0 ?
-        state.viewEnd0 :
-        state.end;
     ctx.save();
     ctx.scale(dpr, dpr);
     ctx.translate(0, Math.round(pileupOffsetY / dpr));
-    for (const sec of layout.sections) {
-      if (!sec || sec.isDragOpenSlot || sec.type !== 'bam') continue;
-      const track = sec.track || {};
-      const secMetrics = sec.metrics || layout.metrics;
-      const sectionHeaderH = (secMetrics && secMetrics.sectionHeaderH) || 22;
-      const displayName = (sec.item && sec.item.name && sec.item.name.trim()) ||
-          track.file_name || track.sample_name || 'Reads';
-      const reads = track.data ? track.data.reads || [] : [];
-      let visReadCount = 0;
-      for (let i = 0; i < reads.length; i++) {
-        const r = reads[i];
-        if (r.end_pos > viewStart0 && r.pos < viewEnd0) visReadCount++;
-      }
-      const bamGutterLabel = getTrackGutterTypeLabel(
-          'bam', (sec.item && sec.item.path) || track.uri || '');
-      ctx.fillStyle = pal.bgSectionBar || pal.bgTrackHeader;
-      ctx.fillRect(0, sec.headerY, cssW, sectionHeaderH);
-      ctx.strokeStyle = pal.border;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, sec.headerY);
-      ctx.lineTo(cssW, sec.headerY);
-      ctx.moveTo(0, sec.headerY + sectionHeaderH);
-      ctx.lineTo(cssW, sec.headerY + sectionHeaderH);
-      ctx.moveTo(left - 6, sec.headerY);
-      ctx.lineTo(left - 6, sec.headerY + sectionHeaderH);
-      ctx.stroke();
-
-      ctx.fillStyle = pal.textSecondary;
-      ctx.font = '600 10px Inter, sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText(bamGutterLabel, left - 10, sec.headerY + 15);
-
-      ctx.fillStyle = pal.textMain;
-      ctx.font = '600 11px Inter, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(displayName, left + 4, sec.headerY + 15);
-
-      const countStr = sec.readsSkipped ?
-          `Skipped (> ${
-              formatVisibilityRangeBp(
-                  sec.readVisibilityBp || MAX_READ_LOADING_SPAN_BP)})` :
-          `${formatInt(visReadCount)} reads in view`;
-      ctx.fillStyle = pal.textSecondary;
-      ctx.font = '500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.textAlign = 'right';
-      ctx.fillText(
-          countStr, cssW - Math.max(10, state.rightMargin), sec.headerY + 15);
-      ctx.textAlign = 'left';
-    }
+    paintSnapshotBamSectionHeaders(ctx, cssW, pal);
     ctx.restore();
   }
 
@@ -21763,8 +22056,15 @@ function paintSnapshotBamSectionHeaders(ctx, cssW, pal) {
     const bamGutterLabel = getTrackGutterTypeLabel(
         'bam', (sec.item && sec.item.path) || track.uri || '');
     const stripW = Math.max(2, left - 6);
-    ctx.fillStyle = pal.bgSectionBar || pal.bgTrackHeader;
+    const bamPanelStyle =
+        getTrackPanelStyle(sec.item && sec.item.trackColor, state.theme);
+    ctx.fillStyle = bamPanelStyle ? bamPanelStyle.barBg :
+                                    (pal.bgSectionBar || pal.bgTrackHeader);
     ctx.fillRect(0, sec.headerY, cssW, sectionHeaderH);
+    if (bamPanelStyle) {
+      ctx.fillStyle = bamPanelStyle.gutterBg;
+      ctx.fillRect(0, sec.headerY, stripW, sectionHeaderH);
+    }
     ctx.strokeStyle = pal.border;
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -21777,7 +22077,7 @@ function paintSnapshotBamSectionHeaders(ctx, cssW, pal) {
     ctx.stroke();
 
     if (left >= 60) {
-      ctx.fillStyle = pal.textSecondary;
+      ctx.fillStyle = bamPanelStyle ? bamPanelStyle.text : pal.textSecondary;
       ctx.font = '600 10px Inter, sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText(bamGutterLabel, left - 10, sec.headerY + 15);
@@ -23364,6 +23664,8 @@ function buildBatchContactSheetHtml(capturedItems, meta = {}) {
     for (const c of b.classes) benchCounts[c]++;
   }
   const hasBench = benchParsed.some((b) => b.classes.length > 0);
+  const incompleteCount =
+      capturedItems.filter((it) => Boolean(it && it.incomplete)).length;
   const esc = (s) => String(s ?? '')
                          .replace(/&/g, '&amp;')
                          .replace(/</g, '&lt;')
@@ -23402,18 +23704,26 @@ function buildBatchContactSheetHtml(capturedItems, meta = {}) {
             const benchCardClass = bench.classes.length > 0 ?
                 ` has-bench bench-${bench.classes[0].toLowerCase()}` :
                 '';
+            const incompleteClass = item.incomplete ? ' is-incomplete' : '';
+            const incompleteBadge = item.incomplete ?
+                `<span class="sheet-warn" title="${
+                    esc(item.incompleteWarning ||
+                        'One or more tracks did not finish loading before capture')}">⚠ Incomplete</span>` :
+                '';
             const searchBlob =
                 `${idxStr} ${item.contig} ${item.start} ${item.end} ${
-                    locusDisp} ${itemLabel} ${kindLabel} ${benchNames}`
+                    locusDisp} ${itemLabel} ${kindLabel} ${benchNames}${
+                    item.incomplete ? ' incomplete warning' : ''}`
                     .toLowerCase();
-            return `<article class="sheet-card${benchCardClass}" data-index="${
-                i}" data-bench="${bench.classes.join(' ')}" data-search="${
-                esc(searchBlob)}">
+            return `<article class="sheet-card${benchCardClass}${
+                incompleteClass}" data-index="${i}" data-bench="${
+                bench.classes.join(' ')}" data-search="${esc(searchBlob)}">
   <div class="sheet-card-header">
     <div class="sheet-card-top">
       <div class="sheet-card-title-row">
         <span class="sheet-idx">#${idxStr}</span>
         ${benchBadges}
+        ${incompleteBadge}
         <span class="sheet-kind is-${esc(item.kind)}">${esc(kindLabel)}</span>
         <span class="sheet-locus">${esc(locusDisp)}</span>
         <span class="sheet-span">(${esc(spanDisp)})</span>
@@ -23507,6 +23817,19 @@ function buildBatchContactSheetHtml(capturedItems, meta = {}) {
     border-radius: 999px;
     background: var(--accent-bg);
     color: var(--accent);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .topbar-warn-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: #fef3c7;
+    border: 1px solid #f59e0b;
+    color: #92400e;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 11px;
     font-weight: 700;
@@ -23685,6 +24008,19 @@ function buildBatchContactSheetHtml(capturedItems, meta = {}) {
   .sheet-card.bench-fp { border-top-color: #e11d48; }
   .sheet-card.bench-fn { border-top-color: #d97706; }
   .sheet-card.bench-tp { border-top-color: #059669; }
+  .sheet-card.is-incomplete { border-color: #f59e0b; border-top-width: 4px; border-top-color: #d97706; }
+  .sheet-warn {
+    font-family: Inter, -apple-system, sans-serif;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: #fef3c7;
+    border: 1px solid #f59e0b;
+    color: #92400e;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
   .bench-filter-group {
     display: inline-flex;
     align-items: center;
@@ -23822,6 +24158,11 @@ function buildBatchContactSheetHtml(capturedItems, meta = {}) {
         <div class="topbar-title">Spindle Genome Browser &middot; Batch Contact Sheet</div>
         <span class="topbar-count-pill">${capturedItems.length} ${
       capturedItems.length === 1 ? 'snapshot' : 'snapshots'}</span>
+        ${
+      incompleteCount > 0 ?
+          `<span class="topbar-warn-pill" title="One or more tracks failed to finish loading on these loci">⚠ ${
+              incompleteCount} incomplete</span>` :
+          ''}
       </div>
       ${subtitle ? `<div class="topbar-subtitle">${esc(subtitle)}</div>` : ''}
       <div class="topbar-meta">
@@ -24372,16 +24713,40 @@ async function loadBatchFileInput(file) {
 }
 
 /**
- * Returns true when no region fetch is in flight and every configured ready
- * track (`FASTA`, `BAM`/`CRAM`, `VCF`, `BED`, `BigWig`, and `Pangenome`) has
- * finished loading (no `_loading` or `_revalidating` placeholders and no
- * pending fast wave) with buffer bounds covering `[state.start, state.end]` on
- * `expectedContig`.
- * @param {string} expectedContig
+ * Returns true when a track warning or error message indicates a permanent
+ * failure (4xx client/auth/not-found/range error, invalid index/format,
+ * missing contig, or cached missing companion index) that retrying cannot fix.
+ * @param {*} msg
  * @return {boolean}
  */
-function areAllConfiguredTracksReadyForViewport(expectedContig) {
-  if (state.loading || state.abortController) return false;
+function isPermanentTrackWarning(msg) {
+  const s = String(msg || '').toLowerCase();
+  return s.includes('not found') || s.includes('http 400') ||
+      s.includes('http 401') || s.includes('http 403') ||
+      s.includes('http 404') || s.includes('http 410') ||
+      s.includes('http 416') || s.includes('error: 400') ||
+      s.includes('error: 401') || s.includes('error: 403') ||
+      s.includes('error: 404') || s.includes('error: 410') ||
+      s.includes('error: 416') || s.includes('permission denied') ||
+      s.includes('cached missing companion index') ||
+      s.includes('invalid bam') || s.includes('invalid bai') ||
+      s.includes('invalid cram') || s.includes('invalid csi') ||
+      s.includes('unsupported uri') || s.includes('no such file');
+}
+
+/**
+ * Evaluates whether all configured tracks are ready for `expectedContig`, and
+ * whether any incomplete tracks may recover on retry (`retryable`). When every
+ * remaining failure is permanent (e.g. HTTP 404/403/410/416 or missing contig),
+ * returns `{ready: false, retryable: false}` so batch capture can stop retrying
+ * early while still flagging the locus as incomplete.
+ * @param {string} expectedContig
+ * @return {{ready: boolean, retryable: boolean}}
+ */
+function getConfiguredTracksReadinessForViewport(expectedContig) {
+  if (state.loading || state.abortController) {
+    return {ready: false, retryable: true};
+  }
   const fastaCheck = validateFastaUriInput(state.fastaUri);
   const readyFastaUri =
       (fastaCheck.ok && isLocalUriReadyForQuery(state.fastaUri)) ?
@@ -24407,11 +24772,11 @@ function areAllConfiguredTracksReadyForViewport(expectedContig) {
       readyBedEntries.length > 0 || readyBigwigEntries.length > 0 ||
       readyBedpeEntries.length > 0 || readySegEntries.length > 0 ||
       readyPangenomeEntries.length > 0;
-  if (!hasAnyReadyInputs) return true;
+  if (!hasAnyReadyInputs) return {ready: true, retryable: false};
 
   const data = state.data;
   if (!data || data.contig !== expectedContig || data._fastWavePending) {
-    return false;
+    return {ready: false, retryable: true};
   }
 
   const contigLen =
@@ -24420,58 +24785,175 @@ function areAllConfiguredTracksReadyForViewport(expectedContig) {
   const reqEnd0 = contigLen > 0 ?
       Math.min(contigLen, Math.max(reqStart0 + 1, state.end)) :
       Math.max(reqStart0 + 1, state.end);
+  const visSpan = Math.max(20, state.end - state.start + 1);
+  const isWholeGenome = isWholeGenomeContig(expectedContig);
 
   if (readyFastaUri) {
     const attemptedFasta = data._attemptedFastaUri !== undefined ?
         data._attemptedFastaUri :
         data._loadedFastaUri;
-    if (attemptedFasta !== readyFastaUri) return false;
+    if (attemptedFasta !== readyFastaUri) {
+      return {ready: false, retryable: true};
+    }
     const dataStart0 = data.start_0based ?? Math.max(0, (data.start || 1) - 1);
     const dataEnd0 = data.end_0based ?? data.end ?? 0;
-    if (dataStart0 > reqStart0 || dataEnd0 < reqEnd0) return false;
+    if (dataStart0 > reqStart0 || dataEnd0 < reqEnd0) {
+      return {ready: false, retryable: true};
+    }
   }
 
+  let hasPermanentFailure = false;
+  const dataWarnings = Array.isArray(data.warnings) ? data.warnings : [];
+  const isMissingTracksPermanent = (prefix, missingCount) => {
+    if (missingCount <= 0) return false;
+    const matching = dataWarnings.filter(
+        (w) => String(w || '').toLowerCase().startsWith(prefix));
+    return matching.length >= missingCount &&
+        matching.every((w) => isPermanentTrackWarning(w));
+  };
+
   const bamTracks = getBamTracks(data);
-  if (bamTracks.length < readyBamEntries.length) return false;
+  let missingBamCount = 0;
   for (let i = 0; i < readyBamEntries.length; i++) {
-    const bt = bamTracks[i];
-    if (!bt || bt._loading || bt._revalidating || bt._fetchFailed || !bt.data) {
-      return false;
+    const entry = readyBamEntries[i];
+    const btByUri = bamTracks.find(
+        (t) => t && (t.uri === entry.uri || t.resolved_path === entry.uri));
+    const bt = btByUri ||
+        (bamTracks[i] && !bamTracks[i].uri && !bamTracks[i].resolved_path ?
+             bamTracks[i] :
+             null);
+    if (!bt) {
+      missingBamCount++;
+      continue;
+    }
+    if (bt._loading || bt._revalidating) {
+      return {ready: false, retryable: true};
+    }
+    if (bt._fetchFailed) {
+      if (bt._permanentFailure) {
+        hasPermanentFailure = true;
+        continue;
+      }
+      return {ready: false, retryable: true};
+    }
+    if (!bt.data) return {ready: false, retryable: true};
+    const expectSkipReads = isWholeGenome ||
+        visSpan > normalizeReadVisibilityBp(entry.readVisibilityBp);
+    if (Boolean(bt.data.reads_skipped_zoom) !== expectSkipReads) {
+      return {ready: false, retryable: true};
     }
     const btStart0 = bt._bufStart0 ?? data.start_0based ?? 0;
     const btEnd0 = bt._bufEnd0 ?? data.end_0based ?? data.end ?? 0;
-    if (btStart0 > reqStart0 || btEnd0 < reqEnd0) return false;
+    if (btStart0 > reqStart0 || btEnd0 < reqEnd0) {
+      return {ready: false, retryable: true};
+    }
+  }
+  if (missingBamCount > 0) {
+    if (isMissingTracksPermanent('bam warning:', missingBamCount)) {
+      hasPermanentFailure = true;
+    } else {
+      return {ready: false, retryable: true};
+    }
   }
 
   const pgTracks = getPangenomeTracks(data);
-  if (pgTracks.length < readyPangenomeEntries.length) return false;
+  let missingPgCount = 0;
   for (let i = 0; i < readyPangenomeEntries.length; i++) {
-    const pg = pgTracks[i];
-    if (!pg || pg._loading || pg._revalidating || pg._fetchFailed) {
-      return false;
+    const entry = readyPangenomeEntries[i];
+    const wantPgUri = resolvePangenomeUri(entry.uri);
+    const pgByUri = pgTracks.find(
+        (t) => t &&
+            (resolvePangenomeUri(t.uri || '') === wantPgUri ||
+             resolvePangenomeUri(t.resolved_path || '') === wantPgUri));
+    const pg = pgByUri ||
+        (pgTracks[i] && !pgTracks[i].uri && !pgTracks[i].resolved_path ?
+             pgTracks[i] :
+             null);
+    if (!pg) {
+      missingPgCount++;
+      continue;
+    }
+    if (pg._loading || pg._revalidating) {
+      return {ready: false, retryable: true};
+    }
+    if (pg._fetchFailed) {
+      if (pg._permanentFailure) {
+        hasPermanentFailure = true;
+        continue;
+      }
+      return {ready: false, retryable: true};
+    }
+    const expectPgSkip = isWholeGenome ||
+        visSpan > normalizeReadVisibilityBp(entry.readVisibilityBp);
+    const actualPgSkip =
+        Boolean(pg.skipped_zoom || (pg.data && pg.data.skipped_zoom));
+    if (actualPgSkip !== expectPgSkip) {
+      return {ready: false, retryable: true};
     }
     const pgStart0 = pg._bufStart0 ?? data.start_0based ?? 0;
     const pgEnd0 = pg._bufEnd0 ?? data.end_0based ?? data.end ?? 0;
-    if (pgStart0 > reqStart0 || pgEnd0 < reqEnd0) return false;
+    if (pgStart0 > reqStart0 || pgEnd0 < reqEnd0) {
+      return {ready: false, retryable: true};
+    }
+  }
+  if (missingPgCount > 0) {
+    if (isMissingTracksPermanent('pangenome warning:', missingPgCount)) {
+      hasPermanentFailure = true;
+    } else {
+      return {ready: false, retryable: true};
+    }
   }
 
-  if (getVcfTracks(data).length < readyVcfEntries.length) return false;
-  if (getBedTracks(data).length < readyBedEntries.length) return false;
-  if (getBigWigTracks(data).length < readyBigwigEntries.length) return false;
-  if (getBedpeTracks(data).length < readyBedpeEntries.length) return false;
-  if (getSegTracks(data).length < readySegEntries.length) return false;
+  const checkSimpleTrackCount = (loadedCount, configuredCount, warnPrefix) => {
+    if (loadedCount >= configuredCount) return true;
+    if (isMissingTracksPermanent(warnPrefix, configuredCount - loadedCount)) {
+      hasPermanentFailure = true;
+      return true;
+    }
+    return false;
+  };
+  if (!checkSimpleTrackCount(
+          getVcfTracks(data).length, readyVcfEntries.length, 'vcf warning:') ||
+      !checkSimpleTrackCount(
+          getBedTracks(data).length, readyBedEntries.length, 'bed warning:') ||
+      !checkSimpleTrackCount(
+          getBigWigTracks(data).length, readyBigwigEntries.length,
+          'bigwig warning:') ||
+      !checkSimpleTrackCount(
+          getBedpeTracks(data).length, readyBedpeEntries.length,
+          'bedpe warning:') ||
+      !checkSimpleTrackCount(
+          getSegTracks(data).length, readySegEntries.length, 'seg warning:')) {
+    return {ready: false, retryable: true};
+  }
 
-  return true;
+  return hasPermanentFailure ? {ready: false, retryable: false} :
+                               {ready: true, retryable: false};
+}
+
+/**
+ * Returns true when no region fetch is in flight and every configured ready
+ * track (`FASTA`, `BAM`/`CRAM`, `VCF`, `BED`, `BigWig`, and `Pangenome`) has
+ * finished loading (no `_loading` or `_revalidating` placeholders and no
+ * pending fast wave) with buffer bounds covering `[state.start, state.end]` on
+ * `expectedContig`.
+ * @param {string} expectedContig
+ * @return {boolean}
+ */
+function areAllConfiguredTracksReadyForViewport(expectedContig) {
+  return getConfiguredTracksReadinessForViewport(expectedContig).ready;
 }
 window.areAllConfiguredTracksReadyForViewport =
     areAllConfiguredTracksReadyForViewport;
 
 /**
  * Waits until any active `fetchRegion` request finishes and verifies that all
- * configured tracks are loaded for `expectedContig`, retrying up to 2 times if
- * a progressive sub-query failed or was superseded before completing.
+ * configured tracks are loaded for `expectedContig`, retrying up to 3 times
+ * with exponential backoff if a progressive sub-query failed transiently or was
+ * superseded before completing. Stops early when all remaining track failures
+ * are permanent.
  * @param {string} expectedContig
- * @return {!Promise<void>}
+ * @return {!Promise<boolean>} True if all configured tracks loaded cleanly.
  */
 async function awaitAllTracksReadyForSnapshot(expectedContig) {
   const waitUntilIdle = async () => {
@@ -24482,14 +24964,28 @@ async function awaitAllTracksReadyForSnapshot(expectedContig) {
       await new Promise((r) => setTimeout(r, 16));
     }
   };
+  const sleepCancelable = async (delayMs) => {
+    const endMs = performance.now() + delayMs;
+    while (!batchSnapshotState.cancelRequested && performance.now() < endMs) {
+      const rem = Math.max(1, Math.min(50, endMs - performance.now()));
+      await new Promise((r) => setTimeout(r, rem));
+    }
+  };
 
   await waitUntilIdle();
-  for (let retry = 0; retry < 2 && !batchSnapshotState.cancelRequested &&
-       !areAllConfiguredTracksReadyForViewport(expectedContig);
+  let readiness = getConfiguredTracksReadinessForViewport(expectedContig);
+  const retryDelaysMs = [300, 750, 1500];
+  for (let retry = 0; retry < retryDelaysMs.length &&
+       !batchSnapshotState.cancelRequested && !readiness.ready &&
+       readiness.retryable;
        retry++) {
-    await fetchRegion({keepView: true});
+    await sleepCancelable(retryDelaysMs[retry]);
+    if (batchSnapshotState.cancelRequested) break;
+    await fetchRegion({keepView: true, batchStatic: true});
     await waitUntilIdle();
+    readiness = getConfiguredTracksReadinessForViewport(expectedContig);
   }
+  return readiness.ready;
 }
 
 /**
@@ -24662,6 +25158,7 @@ async function runBatchSnapshotCapture() {
   batchSnapshotState.running = true;
   batchSnapshotState.cancelRequested = false;
   batchSnapshotState.activeFocusBase0 = null;
+  syncDerivedTrackEntriesFromList();
 
   if (els.batchProgressSection) {
     els.batchProgressSection.classList.remove('hidden');
@@ -24683,6 +25180,7 @@ async function runBatchSnapshotCapture() {
 
   const zipEntries = [];
   const capturedItems = [];
+  let incompleteCount = 0;
   const tStartMs = performance.now();
 
   try {
@@ -24735,9 +25233,25 @@ async function runBatchSnapshotCapture() {
       state.pendingWholeContig = false;
       syncViewFromStartEnd();
       updateLocusInput();
-      await fetchRegion();
-      await awaitAllTracksReadyForSnapshot(item.contig);
+      await fetchRegion({batchStatic: true});
+      const tracksReady = await awaitAllTracksReadyForSnapshot(item.contig);
       if (batchSnapshotState.cancelRequested) break;
+      let incompleteWarning = '';
+      if (!tracksReady) {
+        incompleteCount++;
+        const curWarnings = (state.data && Array.isArray(state.data.warnings)) ?
+            state.data.warnings.filter(Boolean) :
+            [];
+        incompleteWarning = curWarnings.length > 0 ?
+            curWarnings.slice(0, 2).join('; ') :
+            'One or more tracks did not finish loading before capture';
+        if (els.batchProgressSubtext) {
+          els.batchProgressSubtext.textContent =
+              `⚠ Incomplete track load on ${item.contig}:${
+                  formatInt(item.start)}-${formatInt(item.end)} (${
+                  incompleteWarning})`;
+        }
+      }
 
       // Open up the insertions next to this locus so the inserted bases are
       // drawn. This runs before the re-snap below because an expanded
@@ -24790,11 +25304,15 @@ async function runBatchSnapshotCapture() {
                                      '';
       const baseStem =
           `${idxStr}_${safeContig}_${item.start}_${item.end}${safeLabel}`;
+      const snapHeaderLabel = tracksReady ?
+          (item.label || '') :
+          (item.label ? `${item.label} · ⚠ Incomplete track load` :
+                        '⚠ Incomplete track load');
       const pngBytes = wantPng ?
-          await captureCompositeSnapshotPngBytes(item.label || '') :
+          await captureCompositeSnapshotPngBytes(snapHeaderLabel) :
           null;
       const svgBytes =
-          wantSvg ? captureCompositeSnapshotSvgBytes(item.label || '') : null;
+          wantSvg ? captureCompositeSnapshotSvgBytes(snapHeaderLabel) : null;
       const pngName = pngBytes ? `${baseStem}.png` : '';
       const svgName = svgBytes ? `${baseStem}.svg` : '';
       if (pngBytes) {
@@ -24808,6 +25326,8 @@ async function runBatchSnapshotCapture() {
           ...item,
           fileName: pngName || svgName,
           svgFileName: pngBytes && svgBytes ? svgName : '',
+          incomplete: !tracksReady,
+          incompleteWarning,
         });
       }
 
@@ -24850,25 +25370,34 @@ async function runBatchSnapshotCapture() {
 
       const totalSec = ((performance.now() - tStartMs) / 1000).toFixed(1);
       const sizeMb = (zipBytes.byteLength / (1024 * 1024)).toFixed(2);
+      const incompleteNote = incompleteCount > 0 ?
+          ` · ⚠ ${formatInt(incompleteCount)} incomplete` :
+          '';
       if (els.batchProgressStatus) {
         els.batchProgressStatus.textContent =
             batchSnapshotState.cancelRequested ?
             `Stopped early — downloaded ${formatInt(capturedItems.length)} / ${
-                formatInt(loci.length)} snapshots (${sizeMb} MB)` :
+                formatInt(loci.length)} snapshots (${sizeMb} MB)${
+                incompleteNote}` :
             `Completed ${formatInt(capturedItems.length)} snapshots in ${
-                totalSec}s (${sizeMb} MB .zip downloaded)`;
+                totalSec}s (${sizeMb} MB .zip downloaded)${incompleteNote}`;
       }
       if (els.batchProgressEta) {
         els.batchProgressEta.textContent = '100%';
       }
       if (els.batchProgressSubtext) {
-        els.batchProgressSubtext.textContent = opts.includeGallery ?
+        const baseSubtext = opts.includeGallery ?
             'Unzip the archive and open index.html to browse the interactive contact sheet gallery.' :
             `All ${
                 opts.exportFormat === 'both' ?
                     'PNG and SVG' :
                     opts.exportFormat
                         .toUpperCase()} snapshots saved to archive.`;
+        els.batchProgressSubtext.textContent = incompleteCount > 0 ?
+            `⚠ ${formatInt(incompleteCount)} ${
+                incompleteCount === 1 ? 'locus' : 'loci'} had incomplete track loads after retries (flagged in archive). ${
+                baseSubtext}` :
+            baseSubtext;
       }
     }
   } finally {
@@ -25403,6 +25932,8 @@ function buildNormalizedTrackList(rawSpecs) {
       parentId: null,
       parentName: raw.parent ? String(raw.parent).trim() : null,
       hidden: Boolean(raw.hidden),
+      trackColor: normalizeTrackColor(
+          raw.track_color !== undefined ? raw.track_color : raw.trackColor),
       colorMode,
       baseMods,
       baseModsUnmodified,
@@ -28155,6 +28686,11 @@ function appendTrackRowElement(item, container) {
   }
   row.dataset.trackId = item.id;
   row.draggable = !isBlankRow;
+  const rowPanelStyle = getTrackPanelStyle(item.trackColor, state.theme);
+  if (rowPanelStyle) {
+    row.style.background = rowPanelStyle.rowBg;
+    row.style.borderColor = hexColorWithAlpha(rowPanelStyle.border, 0.45);
+  }
 
   const badgeType =
       [
@@ -29797,6 +30333,11 @@ function openTrackContextMenu(item, clientX, clientY) {
 
   html += `
     <div class="track-ctx-divider"></div>
+    <div class="track-ctx-section-label">Track Color</div>
+    ${buildTrackColorPickerHtml(item.trackColor, {
+      extraClass: 'track-ctx-color-row',
+    })}
+    <div class="track-ctx-divider"></div>
     <button type="button" class="track-ctx-item" data-action="duplicate-track">
       <span class="track-ctx-item-left">
         <span class="track-ctx-check">&#10697;</span>
@@ -29828,6 +30369,15 @@ function openTrackContextMenu(item, clientX, clientY) {
   const maxY = Math.max(8, window.innerHeight - menuRect.height - 8);
   els.trackContextMenu.style.left = `${Math.max(8, Math.min(maxX, clientX))}px`;
   els.trackContextMenu.style.top = `${Math.max(8, Math.min(maxY, clientY))}px`;
+
+  els.trackContextMenu.querySelectorAll('[data-track-color-swatch]')
+      .forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setTrackCustomColor(item, btn.dataset.trackColorSwatch || '');
+          els.trackContextMenu.classList.add('hidden');
+        });
+      });
 
   els.trackContextMenu.querySelectorAll('.track-ctx-item, .track-ctx-seg-btn')
       .forEach((btn) => {
@@ -31065,6 +31615,10 @@ function exportCurrentTracksYaml() {
             t.parentName || defaultTrackNameFromUri(t.path);
         lines.push(`    parent: ${yamlQuote(parentKey)}`);
         lines.push(`    hidden: ${t.hidden ? 'true' : 'false'}`);
+        const covYamlCol = normalizeTrackColor(t.trackColor);
+        if (covYamlCol) {
+          lines.push(`    track_color: ${yamlQuote(covYamlCol)}`);
+        }
         const parentBam =
             state.trackList.find((b) => b.id === t.parentId) || null;
         const sjCfg = getEffectiveSpliceJunctionConfig(t, parentBam);
@@ -31079,6 +31633,10 @@ function exportCurrentTracksYaml() {
         lines.push(`    path: ${yamlQuote(t.path)}`);
         lines.push(`    type: ${yamlQuote(t.type)}`);
         lines.push(`    hidden: ${t.hidden ? 'true' : 'false'}`);
+        const trkYamlCol = normalizeTrackColor(t.trackColor);
+        if (trkYamlCol) {
+          lines.push(`    track_color: ${yamlQuote(trkYamlCol)}`);
+        }
         if (t.type === 'bam') {
           lines.push(
               `    color_mode: ${yamlQuote(t.colorMode || 'haplotype')}`);
@@ -34554,6 +35112,7 @@ async function initApp() {
           };
           restoreUiPaneState(mergedUiState);
         }
+        collapseDrawersForMobileViewport();
         return;
       } else if (fromLocalSessionStorage) {
         try {
@@ -34568,6 +35127,7 @@ async function initApp() {
       if (savedUiState) {
         restoreUiPaneState(savedUiState);
       }
+      collapseDrawersForMobileViewport();
       return;
     }
 
@@ -34618,6 +35178,7 @@ async function initApp() {
                                        {}),
       });
     }
+    collapseDrawersForMobileViewport();
   }
 }
 
@@ -35102,6 +35663,7 @@ async function fetchRegion(opts = {}) {
   const keepView = Boolean(opts.keepView);
   const fromEdgePan = Boolean(opts.fromEdgePan);
   const reducedFallback = Boolean(opts._reducedFallback);
+  const batchStatic = Boolean(opts.batchStatic || batchSnapshotState.running);
   updateLocalFilesBanner();
 
   const fastaCheck = syncFastaUriValidationUI(state.fastaUri);
@@ -35253,27 +35815,43 @@ async function fetchRegion(opts = {}) {
   let pgBufEnd = paneEnd;
   if (!skipReads && !reducedFallback) {
     if (!fastSkipReads || anyBamLoadsReads) {
-      const maxBamBufSpan = Math.min(
-          620000, Math.max(96000, Math.round(maxActiveBamVisBp * 1.24)));
-      const maxBamPad = Math.max(0, Math.floor((maxBamBufSpan - visSpan) / 2));
-      const pad = Math.min(
-          Math.max(25000, Math.round(maxActiveBamVisBp * 0.2)), maxBamPad,
-          Math.max(250, Math.round(visSpan * 2.5)));
-      bufStart = Math.max(1, paneStart - pad);
-      bufEnd = Math.max(
-          paneEnd, Math.min(bufStart + maxBamBufSpan - 1, paneEnd + pad));
+      if (batchStatic) {
+        // Static batch snapshots do not pan; use a small flanking margin so
+        // center-base snapping and insertion expansion stay inside the buffer
+        // without paying the 6x panning overscan cost per locus.
+        const pad = Math.min(250, Math.max(20, Math.round(visSpan * 0.25)));
+        bufStart = Math.max(1, paneStart - pad);
+        bufEnd = paneEnd + pad;
+      } else {
+        const maxBamBufSpan = Math.min(
+            620000, Math.max(96000, Math.round(maxActiveBamVisBp * 1.24)));
+        const maxBamPad =
+            Math.max(0, Math.floor((maxBamBufSpan - visSpan) / 2));
+        const pad = Math.min(
+            Math.max(25000, Math.round(maxActiveBamVisBp * 0.2)), maxBamPad,
+            Math.max(250, Math.round(visSpan * 2.5)));
+        bufStart = Math.max(1, paneStart - pad);
+        bufEnd = Math.max(
+            paneEnd, Math.min(bufStart + maxBamBufSpan - 1, paneEnd + pad));
+      }
     }
     if (!fastSkipReads || anyPgLoadsWalks) {
-      const maxPgBufSpan = maxActivePgVisBp <= MAX_READ_LOADING_SPAN_BP ?
-          52000 :
-          Math.min(540000, Math.round(maxActivePgVisBp * 1.08));
-      const maxPgPad = Math.max(0, Math.floor((maxPgBufSpan - visSpan) / 2));
-      const pgPad = Math.min(
-          Math.max(12500, Math.round(maxActivePgVisBp * 0.15)), maxPgPad,
-          Math.max(200, Math.round(visSpan * 0.5)));
-      pgBufStart = Math.max(1, paneStart - pgPad);
-      pgBufEnd = Math.max(
-          paneEnd, Math.min(pgBufStart + maxPgBufSpan - 1, paneEnd + pgPad));
+      if (batchStatic) {
+        const pgPad = Math.min(200, Math.max(20, Math.round(visSpan * 0.2)));
+        pgBufStart = Math.max(1, paneStart - pgPad);
+        pgBufEnd = paneEnd + pgPad;
+      } else {
+        const maxPgBufSpan = maxActivePgVisBp <= MAX_READ_LOADING_SPAN_BP ?
+            52000 :
+            Math.min(540000, Math.round(maxActivePgVisBp * 1.08));
+        const maxPgPad = Math.max(0, Math.floor((maxPgBufSpan - visSpan) / 2));
+        const pgPad = Math.min(
+            Math.max(12500, Math.round(maxActivePgVisBp * 0.15)), maxPgPad,
+            Math.max(200, Math.round(visSpan * 0.5)));
+        pgBufStart = Math.max(1, paneStart - pgPad);
+        pgBufEnd = Math.max(
+            paneEnd, Math.min(pgBufStart + maxPgBufSpan - 1, paneEnd + pgPad));
+      }
     }
   }
 
@@ -35527,19 +36105,57 @@ async function fetchRegion(opts = {}) {
     controller.signal.addEventListener('abort', onAbort, {once: true});
   });
 
+  const hasRetryableMissingTracks = (subQuery, res) => {
+    if (!res || typeof res !== 'object') return false;
+    const warnings = Array.isArray(res.warnings) ? res.warnings : [];
+    const wantBam = Boolean(String(subQuery.bam || '').trim());
+    if (wantBam &&
+        (!Array.isArray(res.bam_tracks) || res.bam_tracks.length === 0)) {
+      const bamWarnings = warnings.filter(
+          (w) => String(w || '').toLowerCase().startsWith('bam warning:'));
+      if (bamWarnings.length > 0 &&
+          bamWarnings.every((w) => isPermanentTrackWarning(w))) {
+        return false;
+      }
+      return true;
+    }
+    const wantPg = Boolean(String(subQuery.pangenome || '').trim());
+    if (wantPg &&
+        (!Array.isArray(res.pangenome_tracks) ||
+         res.pangenome_tracks.length === 0)) {
+      const pgWarnings = warnings.filter(
+          (w) =>
+              String(w || '').toLowerCase().startsWith('pangenome warning:'));
+      if (pgWarnings.length > 0 &&
+          pgWarnings.every((w) => isPermanentTrackWarning(w))) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  };
+
   const executeSingleSubQuery = async (subQuery, workerIdx) => {
     const maxAttempts = 3;
     if (shouldUseWasmEngine()) {
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
         try {
-          return await wasmClient.queryRegion(
+          const res = await wasmClient.queryRegion(
               subQuery, workerIdx, controller.signal);
+          if (hasRetryableMissingTracks(subQuery, res) &&
+              !controller.signal.aborted && attempt < maxAttempts) {
+            await waitRetryBackoff(250 * attempt);
+            if (!controller.signal.aborted) {
+              continue;
+            }
+          }
+          return res;
         } catch (err) {
           if ((err && err.name === 'AbortError') || controller.signal.aborted ||
               attempt >= maxAttempts) {
             throw err;
           }
-          await waitRetryBackoff(120 * attempt);
+          await waitRetryBackoff(250 * attempt);
           if (controller.signal.aborted) {
             const abortErr = new Error('Aborted');
             abortErr.name = 'AbortError';
@@ -35587,15 +36203,15 @@ async function fetchRegion(opts = {}) {
             attempt >= maxAttempts) {
           throw err;
         }
-        await waitRetryBackoff(120 * attempt);
+        await waitRetryBackoff(250 * attempt);
         continue;
       }
       if (!resp.ok) {
-        const isTransientGateway = resp.status === 429 || resp.status === 502 ||
-            resp.status === 503 || resp.status === 504;
+        const isTransientGateway = resp.status === 408 || resp.status === 429 ||
+            resp.status === 502 || resp.status === 503 || resp.status === 504;
         if (isTransientGateway && !controller.signal.aborted &&
             attempt < maxAttempts) {
-          await waitRetryBackoff(120 * attempt);
+          await waitRetryBackoff(250 * attempt);
           if (!controller.signal.aborted) {
             continue;
           }
@@ -35606,9 +36222,19 @@ async function fetchRegion(opts = {}) {
           throw retryErr;
         }
         const errText = await resp.text();
-        throw new Error(errText || `HTTP ${resp.status}`);
+        const httpErr = new Error(errText || `HTTP ${resp.status}`);
+        httpErr.httpStatus = resp.status;
+        throw httpErr;
       }
-      return await resp.json();
+      const parsed = await resp.json();
+      if (hasRetryableMissingTracks(subQuery, parsed) &&
+          !controller.signal.aborted && attempt < maxAttempts) {
+        await waitRetryBackoff(250 * attempt);
+        if (!controller.signal.aborted) {
+          continue;
+        }
+      }
+      return parsed;
     }
     throw new Error('Region request exhausted retries');
   };
@@ -35629,7 +36255,7 @@ async function fetchRegion(opts = {}) {
       const prevBamsByUri = new Map();
       if (prevSameContig) {
         for (const pt of getBamTracks(prevSameContig)) {
-          if (pt && pt.uri && !pt._loading) {
+          if (pt && pt.uri && !pt._loading && !pt._fetchFailed) {
             prevBamsByUri.set(pt.uri, pt);
           }
         }
@@ -35678,7 +36304,7 @@ async function fetchRegion(opts = {}) {
       const prevPangenomeByUri = new Map();
       if (prevSameContig) {
         for (const pg of getPangenomeTracks(prevSameContig)) {
-          if (pg && pg.uri && !pg._loading) {
+          if (pg && pg.uri && !pg._loading && !pg._fetchFailed) {
             prevPangenomeByUri.set(resolvePangenomeUri(pg.uri), pg);
           }
         }
@@ -35894,11 +36520,20 @@ async function fetchRegion(opts = {}) {
                     configuredBamVisBps[bamSlotIdx];
                 accumulated.bam_tracks[bamSlotIdx] = bt;
               } else if (accumulated.bam_tracks[bamSlotIdx]) {
+                const subWarnings =
+                    Array.isArray(subResp.warnings) ? subResp.warnings : [];
+                const bamWarnings = subWarnings.filter(
+                    (w) => String(w || '')
+                               .toLowerCase()
+                               .startsWith('bam warning:'));
+                const isPermanent = bamWarnings.length > 0 &&
+                    bamWarnings.every((w) => isPermanentTrackWarning(w));
                 accumulated.bam_tracks[bamSlotIdx] = {
                   ...accumulated.bam_tracks[bamSlotIdx],
                   _loading: false,
                   _revalidating: false,
                   _fetchFailed: true,
+                  _permanentFailure: isPermanent,
                 };
               }
             } else if (pgSlotIdx !== null) {
@@ -35915,11 +36550,20 @@ async function fetchRegion(opts = {}) {
                 pg._configuredReadVisibilityBp = configuredPgVisBps[pgSlotIdx];
                 accumulated.pangenome_tracks[pgSlotIdx] = pg;
               } else if (accumulated.pangenome_tracks[pgSlotIdx]) {
+                const subWarnings =
+                    Array.isArray(subResp.warnings) ? subResp.warnings : [];
+                const pgWarnings = subWarnings.filter(
+                    (w) => String(w || '')
+                               .toLowerCase()
+                               .startsWith('pangenome warning:'));
+                const isPermanent = pgWarnings.length > 0 &&
+                    pgWarnings.every((w) => isPermanentTrackWarning(w));
                 accumulated.pangenome_tracks[pgSlotIdx] = {
                   ...accumulated.pangenome_tracks[pgSlotIdx],
                   _loading: false,
                   _revalidating: false,
                   _fetchFailed: true,
+                  _permanentFailure: isPermanent,
                 };
               }
             }
@@ -36108,6 +36752,13 @@ async function fetchRegion(opts = {}) {
         const err = res.reason;
         if (err && err.name === 'AbortError') continue;
         const desc = taskDescriptors[tIdx];
+        const errMsg = err && err.message ? err.message : String(err);
+        const isPermanentErr =
+            (err &&
+             (err.httpStatus === 400 || err.httpStatus === 401 ||
+              err.httpStatus === 403 || err.httpStatus === 404 ||
+              err.httpStatus === 410 || err.httpStatus === 416)) ||
+            isPermanentTrackWarning(errMsg);
         if (desc.kind === 'fast') {
           accumulated._fastWavePending = false;
           mutatedFailedSlot = true;
@@ -36123,6 +36774,7 @@ async function fetchRegion(opts = {}) {
             _loading: false,
             _revalidating: false,
             _fetchFailed: true,
+            _permanentFailure: isPermanentErr,
             data: {
               reads: [],
               coverage: [],
@@ -36151,6 +36803,7 @@ async function fetchRegion(opts = {}) {
             _loading: false,
             _revalidating: false,
             _fetchFailed: true,
+            _permanentFailure: isPermanentErr,
             skipped_zoom: Boolean(pgSkipReadsList[desc.slotIdx]),
             walks: [],
             snarls: [],
@@ -36162,8 +36815,7 @@ async function fetchRegion(opts = {}) {
           };
           mutatedFailedSlot = true;
         }
-        hardErrors.push(
-            `Query error: ${err && err.message ? err.message : String(err)}`);
+        hardErrors.push(`Query error: ${errMsg}`);
       }
       if (mutatedFailedSlot) {
         applyRegionDataToState({
@@ -38096,7 +38748,9 @@ function paintSnapshotSvConnectors(ctx, cols, cssPileupOffsetY, scaleDpr, pal) {
             xLeft: eps.xLeft,
             xRight: eps.xRight,
             y: cssPileupOffsetY + rawRowY,
-            color: getReadColor(r0, pal, secColorMode, secCustomTag),
+            color: getReadColor(
+                r0, pal, secColorMode, secCustomTag,
+                sec.item && sec.item.trackColor),
           });
         }
       }
@@ -38310,7 +38964,9 @@ function renderCrossPaneBridgesOverlay() {
               xLeft: eps.xLeft,
               xRight: eps.xRight,
               y: rawColY,
-              color: getReadColor(r0, pal, secColorMode, secCustomTag),
+              color: getReadColor(
+                  r0, pal, secColorMode, secCustomTag,
+                  sec.item && sec.item.trackColor),
             });
           }
         }
@@ -39667,11 +40323,18 @@ window.getReadGroupPaletteColor = getReadGroupPaletteColor;
  * @param {!Object<string, *>} pal
  * @param {string=} colorMode
  * @param {string=} customTag
+ * @param {string=} customTrackColor
  * @return {string}
  */
 function getReadColor(
-    read, pal, colorMode = state.colorMode, customTag = state.customTag) {
-  if (colorMode === 'none' || colorMode === 'methylation') {
+    read, pal, colorMode = state.colorMode, customTag = state.customTag,
+    customTrackColor = '') {
+  if (colorMode === 'none') {
+    const normCustom = getTrackMarkColor(customTrackColor, state.theme);
+    if (normCustom) return normCustom;
+    return pal.methNeutralRead;
+  }
+  if (colorMode === 'methylation') {
     return pal.methNeutralRead;
   }
   const normColor = normalizeBamColorMode(colorMode, 'haplotype');
@@ -41323,7 +41986,8 @@ function computePileupLayoutCore(data, opts = undefined) {
           '';
       trackSigParts.push(`${item.id}|${item.type}|${item.name || ''}|${
           item.path || ''}|${getTrackReadVisibilityBp(item)}|${
-          item.readSize || ''}|${item.colorMode || ''}|${item.baseMods || ''}|${
+          item.readSize || ''}|${item.colorMode || ''}|${
+          item.trackColor || ''}|${item.baseMods || ''}|${
           item.baseModsUnmodified}|${item.groupBy || ''}|${item.sortBy || ''}|${
           item.pairReads}|${item.linkSupplementary}|${
           Boolean(item.showAllBases)}|${item.showSoftClips}|${
@@ -43073,6 +43737,7 @@ function syncBamStickyHeadersDOM(
 
     const isConfigSelected = state.selectedSettingsTrackId === sec.item.id;
     const isGutterHovered = state.hoverGutterTrackId === sec.item.id;
+    const bamTrackColor = normalizeTrackColor(sec.item && sec.item.trackColor);
     const bamGutterLabel =
         getTrackGutterTypeLabel('bam', sec.item.path || track.uri || '');
 
@@ -43081,6 +43746,7 @@ function syncBamStickyHeadersDOM(
             left}:${state.rightMargin}:${Math.round(plotBarW / 12)}:${
             state.theme}:${bamGutterLabel}:${displayName}:${countText}:${
             isSampledPill ? 1 : 0}:${isConfigSelected ? 1 : 0}:${
+            bamTrackColor}:${
             legendGroups
                 .map(
                     (g) => `${g.title}=${
@@ -43132,27 +43798,46 @@ function syncBamStickyHeadersDOM(
             })
             .join('');
 
+    const bamPanelStyle =
+        getTrackPanelStyle(sec.item && sec.item.trackColor, state.theme);
+    const gearBtnStyleAttr = bamPanelStyle ?
+        ` style="color:${bamPanelStyle.border};border-color:${
+            bamPanelStyle.border};background:${
+            hexColorWithAlpha(bamPanelStyle.border, 0.16)};"` :
+        '';
     const gearBtnHtml = isConfigSelected ?
         `<button type="button" class="bam-sticky-gear-btn" data-bam-settings-id="${
-            escapeAttr(sec.item.id)}" title="Configure BAM track">${
+            escapeAttr(sec.item.id)}"${
+            gearBtnStyleAttr} title="Configure BAM track">${
             getGearIconSvg()}</button>` :
         '';
 
+    const bamGutterAccentStyle = bamPanelStyle ?
+        `background:${bamPanelStyle.gutterBg};color:${bamPanelStyle.text};${
+            isConfigSelected ?
+                `box-shadow:inset 4px 0 0 ${bamPanelStyle.border};` :
+                'box-shadow:none;'}` :
+        '';
+    const bamGutterColorClass = bamPanelStyle ? ' has-track-color' : '';
+    const bamLabelColorStyle =
+        bamPanelStyle ? ` style="color:${bamPanelStyle.text};"` : '';
+    const bamInfoBarBgStyle =
+        bamPanelStyle ? `background:${bamPanelStyle.barBg};` : '';
     const gutterHtml = left < 60 ?
-        `<div class="bam-sticky-gutter is-compact${
+        `<div class="bam-sticky-gutter is-compact${bamGutterColorClass}${
             isConfigSelected ?
                 ' is-config-selected' :
                 ''}" data-track-id="${escapeAttr(sec.item.id)}" style="width:${
-            Math.max(2, left - 6)}px;"></div>` :
-        `<div class="bam-sticky-gutter${
+            Math.max(2, left - 6)}px;${bamGutterAccentStyle}"></div>` :
+        `<div class="bam-sticky-gutter${bamGutterColorClass}${
             isConfigSelected ? ' is-config-selected' : ''}${
             isGutterHovered ?
                 ' is-gutter-hovered' :
                 ''}" data-track-id="${escapeAttr(sec.item.id)}" style="width:${
-            left - 6}px;" title="Drag to reorder track · Click to configure">` +
+            left - 6}px;${bamGutterAccentStyle}" title="Drag to reorder track · Click to configure">` +
             `<span class="bam-sticky-grip"><span></span><span></span><span></span><span></span><span></span><span></span></span>` +
             gearBtnHtml +
-            `<span class="bam-sticky-gutter-label">${
+            `<span class="bam-sticky-gutter-label"${bamLabelColorStyle}>${
                 escapeAttr(bamGutterLabel)}</span>` +
             `</div>`;
 
@@ -43160,7 +43845,8 @@ function syncBamStickyHeadersDOM(
         `<div class="bam-sticky-track-zone" style="top:${
             sec.headerY}px;height:${sec.height}px;">` +
         `<div class="bam-sticky-info-bar" data-track-id="${
-            escapeAttr(sec.item.id)}" style="height:${sectionHeaderH}px;">` +
+            escapeAttr(sec.item.id)}" style="height:${sectionHeaderH}px;${
+            bamInfoBarBgStyle}">` +
         gutterHtml +
         `<div class="bam-sticky-plot-bar" style="padding-right:${
             Math.max(8, state.rightMargin)}px;">` +
@@ -43436,13 +44122,15 @@ function renderPileupCanvas(targetCtx = null) {
       ctx.restore();
     };
 
-    const drawGutterConfigIndicator = (y, h, cy) => {
+    const drawGutterConfigIndicator = (y, h, cy, panelStyle = null) => {
       const stripW = Math.max(2, left - 6);
-      ctx.fillStyle = state.theme === 'light' ? 'rgba(2, 132, 199, 0.08)' :
-                                                'rgba(56, 189, 248, 0.10)';
-      ctx.fillRect(0, y, stripW, h);
-      ctx.fillStyle = pal.accent;
-      ctx.fillRect(0, y, Math.min(3, stripW), h);
+      if (!panelStyle) {
+        ctx.fillStyle = state.theme === 'light' ? 'rgba(2, 132, 199, 0.08)' :
+                                                  'rgba(56, 189, 248, 0.10)';
+        ctx.fillRect(0, y, stripW, h);
+      }
+      ctx.fillStyle = panelStyle ? panelStyle.border : pal.accent;
+      ctx.fillRect(0, y, Math.min(4, stripW), h);
       if (left < 60) {
         return;
       }
@@ -43453,9 +44141,12 @@ function renderPileupCanvas(targetCtx = null) {
       const by = cy - 7.5;
       const bw = 15;
       const bh = 15;
-      ctx.fillStyle = state.theme === 'light' ? 'rgba(2, 132, 199, 0.15)' :
-                                                'rgba(56, 189, 248, 0.18)';
-      ctx.strokeStyle = pal.accent;
+      const gearAccent = panelStyle ? panelStyle.border : pal.accent;
+      ctx.fillStyle = panelStyle ?
+          hexColorWithAlpha(gearAccent, 0.16) :
+          (state.theme === 'light' ? 'rgba(2, 132, 199, 0.15)' :
+                                     'rgba(56, 189, 248, 0.18)');
+      ctx.strokeStyle = gearAccent;
       ctx.lineWidth = 1;
       ctx.beginPath();
       if (typeof ctx.roundRect === 'function') {
@@ -43465,14 +44156,16 @@ function renderPileupCanvas(targetCtx = null) {
       }
       ctx.fill();
       ctx.stroke();
-      drawCanvasGearIcon(bx + bw / 2, cy, 5.2, pal.accent);
+      drawCanvasGearIcon(bx + bw / 2, cy, 5.2, gearAccent);
     };
 
     const drawGutterLabel =
         (y, h, title, sample = '', sub = '', isHovered = false,
-         isDragging = false, isConfigSelected = false, trackId = '') => {
+         isDragging = false, isConfigSelected = false, trackId = '',
+         trackColor = '') => {
           const stripW = Math.max(2, left - 6);
-          ctx.fillStyle = pal.bgTrackHeader;
+          const panelStyle = getTrackPanelStyle(trackColor, state.theme);
+          ctx.fillStyle = panelStyle ? panelStyle.gutterBg : pal.bgTrackHeader;
           ctx.fillRect(0, y, stripW, h);
           if ((isHovered || isDragging) && left >= 60) {
             ctx.fillStyle = state.theme === 'light' ?
@@ -43482,7 +44175,7 @@ function renderPileupCanvas(targetCtx = null) {
           }
           const handleCy = y + Math.min(13, Math.max(10, h / 2));
           if (isConfigSelected) {
-            drawGutterConfigIndicator(y, h, handleCy);
+            drawGutterConfigIndicator(y, h, handleCy, panelStyle);
           }
           ctx.strokeStyle = pal.border;
           ctx.beginPath();
@@ -43495,14 +44188,16 @@ function renderPileupCanvas(targetCtx = null) {
 
           drawGutterGripHandle(handleCy, isHovered, isDragging);
 
-          const topRowAvailW = left - (isConfigSelected ? 43 : 24);
-          const subRowAvailW = left - 14;
-          const titleColor = isConfigSelected ? pal.accent : pal.textSecondary;
+          const topRowAvailW = left - (isConfigSelected ? 45 : 26);
+          const subRowAvailW = left - 16;
+          const titleColor = panelStyle ?
+              panelStyle.text :
+              (isConfigSelected ? pal.accent : pal.textSecondary);
           ctx.fillStyle = titleColor;
           ctx.font = '600 10px Inter, sans-serif';
           ctx.textAlign = 'right';
           const titleFit = truncateMiddleToWidth(ctx, title, topRowAvailW);
-          ctx.fillText(titleFit.text, left - 8, y + 13);
+          ctx.fillText(titleFit.text, left - 10, y + 13);
           if (titleFit.truncated) {
             state.gutterLabelBoxes.push({
               id: `${trackId}:title`,
@@ -43524,7 +44219,7 @@ function renderPileupCanvas(targetCtx = null) {
             ctx.fillStyle = pal.accent;
             ctx.font = '600 10px ui-monospace, monospace';
             const sampleFit = truncateMiddleToWidth(ctx, sample, subRowAvailW);
-            ctx.fillText(sampleFit.text, left - 8, y + 25);
+            ctx.fillText(sampleFit.text, left - 10, y + 25);
             if (sampleFit.truncated) {
               state.gutterLabelBoxes.push({
                 id: `${trackId}:sample`,
@@ -43550,7 +44245,7 @@ function renderPileupCanvas(targetCtx = null) {
                   .map((s) => s.trim())
                   .filter(Boolean);
           if (rawSubLines.length > 0) {
-            ctx.fillStyle = pal.textMuted;
+            ctx.fillStyle = panelStyle ? panelStyle.subText : pal.textMuted;
             ctx.font = '9.5px ui-monospace, monospace';
             const expandedSubLines = [];
             for (const line of rawSubLines) {
@@ -43578,7 +44273,7 @@ function renderPileupCanvas(targetCtx = null) {
               const lineStr = finalSubLines[idx];
               const subY = firstSubY + idx * subLinePitch;
               const subFit = truncateMiddleToWidth(ctx, lineStr, subRowAvailW);
-              ctx.fillText(subFit.text, left - 8, subY);
+              ctx.fillText(subFit.text, left - 10, subY);
               if (subFit.truncated) {
                 state.gutterLabelBoxes.push({
                   id: `${trackId}:sub:${idx}`,
@@ -43653,13 +44348,14 @@ function renderPileupCanvas(targetCtx = null) {
           state.gutterDragState && state.gutterDragState.active &&
           state.gutterDragState.trackId === sec.item.id);
       const isConfigSelected = state.selectedSettingsTrackId === sec.item.id;
+      const secTrackColor = normalizeTrackColor(sec.item && sec.item.trackColor);
 
       if (sec.type === 'placeholder') {
         drawGutterLabel(
             sec.startY, sec.height,
             getTrackGutterTypeLabel(sec.item.type, sec.item.path || ''), '',
             ['Loading…'], isGutterHovered, isGutterDragging, isConfigSelected,
-            sec.item.id);
+            sec.item.id, secTrackColor);
         ctx.fillStyle = pal.textMuted;
         ctx.font = '500 10.5px Inter, sans-serif';
         ctx.fillText(
@@ -43716,7 +44412,8 @@ function renderPileupCanvas(targetCtx = null) {
                             [`max ${sec._visMaxDepth}x`]);
         drawGutterLabel(
             sec.startY, sec.height, 'Coverage', '', covSubLines,
-            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id);
+            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id,
+            secTrackColor);
         ctx.strokeStyle = pal.border;
         ctx.beginPath();
         ctx.moveTo(0, sec.endY);
@@ -43762,7 +44459,8 @@ function renderPileupCanvas(targetCtx = null) {
                       [`${formatInt(visCount)} in view`]));
         drawGutterLabel(
             sec.startY, sec.height, vcfGutterTitle, '', vcfSubLines,
-            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id);
+            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id,
+            secTrackColor);
         const isVcfResizeActive = state.hoverResizeTrackId === sec.item.id ||
             Boolean(state.heightResizeDragState &&
                     state.heightResizeDragState.active &&
@@ -43824,7 +44522,8 @@ function renderPileupCanvas(targetCtx = null) {
                       [`${formatInt(visCount)} in view`]));
         drawGutterLabel(
             sec.startY, sec.height, bedGutterTitle, '', bedSubLines,
-            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id);
+            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id,
+            secTrackColor);
         ctx.strokeStyle = pal.border;
         ctx.beginPath();
         ctx.moveTo(0, sec.endY);
@@ -43836,7 +44535,8 @@ function renderPileupCanvas(targetCtx = null) {
         const rangeStr = `[${sec.minVal.toFixed(1)}..${sec.maxVal.toFixed(2)}]`;
         drawGutterLabel(
             sec.startY, sec.height, bwGutterTitle, '', rangeStr,
-            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id);
+            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id,
+            secTrackColor);
         ctx.strokeStyle = pal.border;
         ctx.beginPath();
         ctx.moveTo(0, sec.endY);
@@ -43852,7 +44552,8 @@ function renderPileupCanvas(targetCtx = null) {
             visArcs.length === 1 ? 'arc' : 'arcs'}`;
         drawGutterLabel(
             sec.startY, sec.height, bpGutterTitle, '', [arcCountStr],
-            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id);
+            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id,
+            secTrackColor);
         const isResizeActive = state.hoverResizeTrackId === sec.item.id ||
             Boolean(state.heightResizeDragState &&
                     state.heightResizeDragState.active &&
@@ -43883,7 +44584,8 @@ function renderPileupCanvas(targetCtx = null) {
             ];
         drawGutterLabel(
             sec.startY, sec.height, sgGutterTitle, '', subLines,
-            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id);
+            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id,
+            secTrackColor);
         const isResizeActive = state.hoverResizeTrackId === sec.item.id ||
             Boolean(state.heightResizeDragState &&
                     state.heightResizeDragState.active &&
@@ -43921,7 +44623,8 @@ function renderPileupCanvas(targetCtx = null) {
             ];
         drawGutterLabel(
             sec.startY, sec.height, pgGutterTitle, '', pgSubLines,
-            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id);
+            isGutterHovered, isGutterDragging, isConfigSelected, sec.item.id,
+            secTrackColor);
         const isResizeActive = state.hoverResizeTrackId === sec.item.id ||
             Boolean(state.heightResizeDragState &&
                     state.heightResizeDragState.active &&
@@ -43954,22 +44657,36 @@ function renderPileupCanvas(targetCtx = null) {
         // DOM element when `els.bamStickyHeadersLayer` is active; only draw
         // canvas fallback header labels when gutter-dragging or if the sticky
         // layer is absent).
-        if (isGutterHovered || isGutterDragging || isConfigSelected) {
+        const bamStripW = Math.max(2, left - 6);
+        const bamPanelStyle = getTrackPanelStyle(secTrackColor, state.theme);
+        if (bamPanelStyle) {
+          ctx.fillStyle = bamPanelStyle.gutterBg;
+          ctx.fillRect(0, sec.startY, bamStripW, sec.height);
+          ctx.strokeStyle = pal.border;
+          ctx.beginPath();
+          ctx.moveTo(bamStripW, sec.startY);
+          ctx.lineTo(bamStripW, sec.endY);
+          ctx.stroke();
+        } else if (isGutterHovered || isGutterDragging || isConfigSelected) {
           ctx.fillStyle = state.theme === 'light' ? 'rgba(2, 132, 199, 0.06)' :
                                                     'rgba(56, 189, 248, 0.07)';
-          ctx.fillRect(0, sec.startY, Math.max(2, left - 6), sec.height);
+          ctx.fillRect(0, sec.startY, bamStripW, sec.height);
         }
         if (isConfigSelected) {
-          ctx.fillStyle = pal.accent;
-          ctx.fillRect(
-              0, sec.startY, Math.min(3, Math.max(2, left - 6)), sec.height);
+          ctx.fillStyle = bamPanelStyle ? bamPanelStyle.border : pal.accent;
+          ctx.fillRect(0, sec.startY, Math.min(4, bamStripW), sec.height);
         }
         if (!els.bamStickyHeadersLayer || isGutterDragging) {
-          ctx.fillStyle = pal.bgSectionBar;
+          ctx.fillStyle = bamPanelStyle ? bamPanelStyle.barBg : pal.bgSectionBar;
           ctx.fillRect(0, sec.headerY, width, sectionHeaderH);
+          if (bamPanelStyle) {
+            ctx.fillStyle = bamPanelStyle.gutterBg;
+            ctx.fillRect(0, sec.headerY, bamStripW, sectionHeaderH);
+          }
           if (isConfigSelected) {
             drawGutterConfigIndicator(
-                sec.headerY, sectionHeaderH, sec.headerY + sectionHeaderH / 2);
+                sec.headerY, sectionHeaderH, sec.headerY + sectionHeaderH / 2,
+                bamPanelStyle);
           }
           ctx.strokeStyle = pal.border;
           ctx.beginPath();
@@ -43983,7 +44700,9 @@ function renderPileupCanvas(targetCtx = null) {
             drawGutterGripHandle(
                 sec.headerY + sectionHeaderH / 2, isGutterHovered,
                 isGutterDragging);
-            ctx.fillStyle = isConfigSelected ? pal.accent : pal.textSecondary;
+            ctx.fillStyle = bamPanelStyle ?
+                bamPanelStyle.text :
+                (isConfigSelected ? pal.accent : pal.textSecondary);
             ctx.font = '600 10px Inter, sans-serif';
             ctx.textAlign = 'right';
             ctx.fillText(
@@ -44049,9 +44768,9 @@ function renderPileupCanvas(targetCtx = null) {
               ctx.font = grpFont;
               ctx.fillStyle = grpColor;
               ctx.textAlign = 'right';
-              const grpFit = truncateMiddleToWidth(ctx, g.label, left - 12);
+              const grpFit = truncateMiddleToWidth(ctx, g.label, left - 14);
               const baselineY = stickyY + Math.max(7, readH);
-              ctx.fillText(grpFit.text, left - 8, baselineY);
+              ctx.fillText(grpFit.text, left - 10, baselineY);
               ctx.textAlign = 'left';
 
               const baseRaw = g.rawLabel || g.label;
@@ -44216,6 +44935,8 @@ function renderPileupCanvas(targetCtx = null) {
             [];
         sec._renderedSpliceArcs = [];
 
+        const covCustomColor =
+            getTrackMarkColor(sec.item && sec.item.trackColor, state.theme);
         if (sec.hasApproxCoverage && sec.approxBins &&
             sec.approxBins.length > 0) {
           // Render BAI/CRAI index-based approximate coverage profile when
@@ -44223,7 +44944,7 @@ function renderPileupCanvas(targetCtx = null) {
           const approxBins = sec.approxBins;
           ctx.save();
           // Filled step bars
-          ctx.fillStyle = pal.accent;
+          ctx.fillStyle = covCustomColor || pal.accent;
           ctx.globalAlpha = state.theme === 'light' ? 0.24 : 0.26;
           for (const ab of approxBins) {
             if (!ab || ab.depth <= 0 || ab.end <= viewStart0 ||
@@ -44242,7 +44963,7 @@ function renderPileupCanvas(targetCtx = null) {
 
           // Crisp step-line contour on top of the approximate coverage bars
           ctx.globalAlpha = 0.88;
-          ctx.strokeStyle = pal.accent;
+          ctx.strokeStyle = covCustomColor || pal.accent;
           ctx.lineWidth = 1.3;
           ctx.beginPath();
           let startedContour = false;
@@ -44300,7 +45021,10 @@ function renderPileupCanvas(targetCtx = null) {
             const totalH =
                 Math.min(usableCovH, (bin.depth / maxDepth) * usableCovH);
 
-            ctx.fillStyle = pal.coverageFill;
+            ctx.fillStyle = covCustomColor ?
+                hexColorWithAlpha(
+                    covCustomColor, state.theme === 'light' ? 0.45 : 0.52) :
+                pal.coverageFill;
             ctx.fillRect(x, barBottom - totalH, w, totalH);
 
             const binPos0 = bin.pos !== undefined ? bin.pos : (covStart0 + i);
@@ -45453,11 +46177,16 @@ function renderPileupCanvas(targetCtx = null) {
               ctx.fillRect(bx1, plotTop - 1, bw, barBottom - plotTop + 2);
             }
 
+            const bedCustomCol = getTrackMarkColor(
+                sec.item && sec.item.trackColor, state.theme);
             if (bh > 0) {
               ctx.fillStyle = isBinHovered ?
-                  (state.theme === 'light' ? 'rgba(16, 185, 129, 0.55)' :
-                                             'rgba(52, 211, 153, 0.52)') :
-                  pal.bedFill;
+                  (bedCustomCol ?
+                       hexColorWithAlpha(bedCustomCol, 0.58) :
+                       (state.theme === 'light' ? 'rgba(16, 185, 129, 0.55)' :
+                                                  'rgba(52, 211, 153, 0.52)')) :
+                  (bedCustomCol ? hexColorWithAlpha(bedCustomCol, 0.30) :
+                                  pal.bedFill);
               ctx.fillRect(bx1, by, bw, bh);
             }
 
@@ -45471,7 +46200,10 @@ function renderPileupCanvas(targetCtx = null) {
             ctx.lineTo(bx1 + bw, by);
           }
           if (startedPath) {
-            ctx.strokeStyle = pal.bedStroke;
+            ctx.strokeStyle = getTrackMarkColor(
+                                  sec.item && sec.item.trackColor,
+                                  state.theme) ||
+                pal.bedStroke;
             ctx.lineWidth = 1.25;
             ctx.stroke();
           }
@@ -45547,10 +46279,15 @@ function renderPileupCanvas(targetCtx = null) {
               if (hasRollingAvg && !isHovered) {
                 ctx.globalAlpha = 0.55;
               }
-              ctx.fillStyle =
-                  isPos ? pal.bigwigFill : 'rgba(244, 63, 94, 0.35)';
+              const bedSigCustomCol = getTrackMarkColor(
+                  sec.item && sec.item.trackColor, state.theme);
+              ctx.fillStyle = isPos ?
+                  (bedSigCustomCol ? hexColorWithAlpha(bedSigCustomCol, 0.34) :
+                                     pal.bigwigFill) :
+                  'rgba(244, 63, 94, 0.35)';
               ctx.fillRect(sx1, rectTop, sw, rectH);
-              ctx.fillStyle = isPos ? pal.bigwigStroke : pal.bigwigNegStroke;
+              ctx.fillStyle = isPos ? (bedSigCustomCol || pal.bigwigStroke) :
+                                      pal.bigwigNegStroke;
               ctx.fillRect(sx1, yVal - 0.9, sw, 1.8);
               if (hasRollingAvg && !isHovered) {
                 ctx.globalAlpha = 1.0;
@@ -45679,10 +46416,15 @@ function renderPileupCanvas(targetCtx = null) {
 
             const isFilteredMask =
                 iv.name && iv.name.toLowerCase().includes('filter');
+            const bedCustomCol = getTrackMarkColor(
+                sec.item && sec.item.trackColor, state.theme);
             const numEntry = extractBedIntervalNumericValue(iv);
-            let fillCol =
-                isFilteredMask ? 'rgba(245, 158, 11, 0.28)' : pal.bedFill;
-            let strokeCol = isFilteredMask ? '#f59e0b' : pal.bedStroke;
+            let fillCol = isFilteredMask ?
+                'rgba(245, 158, 11, 0.28)' :
+                (bedCustomCol ? hexColorWithAlpha(bedCustomCol, 0.30) :
+                                pal.bedFill);
+            let strokeCol = isFilteredMask ? '#f59e0b' :
+                                             (bedCustomCol || pal.bedStroke);
             if (isHeatmapMode && numEntry) {
               const hmCols = computeBedHeatmapColors(
                   numEntry.value, sec.bedNumInfo.minVal, sec.bedNumInfo.maxVal,
@@ -46026,9 +46768,15 @@ function renderPileupCanvas(targetCtx = null) {
             if (hasRollingAvg && !isHovered) {
               ctx.globalAlpha = 0.55;
             }
-            ctx.fillStyle = isPos ? pal.bigwigFill : 'rgba(244, 63, 94, 0.35)';
+            const bwCustomCol = getTrackMarkColor(
+                sec.item && sec.item.trackColor, state.theme);
+            ctx.fillStyle = isPos ?
+                (bwCustomCol ? hexColorWithAlpha(bwCustomCol, 0.34) :
+                               pal.bigwigFill) :
+                'rgba(244, 63, 94, 0.35)';
             ctx.fillRect(sx1, rectTop, sw, rectH);
-            ctx.fillStyle = isPos ? pal.bigwigStroke : pal.bigwigNegStroke;
+            ctx.fillStyle = isPos ? (bwCustomCol || pal.bigwigStroke) :
+                                    pal.bigwigNegStroke;
             ctx.fillRect(sx1, yVal - 0.8, sw, 1.6);
             if (hasRollingAvg && !isHovered) {
               ctx.globalAlpha = 1.0;
@@ -47296,7 +48044,9 @@ function renderPileupCanvas(targetCtx = null) {
               readVisStart0 > maxVisEnd0 + 1) {
             continue;
           }
-          const baseColor = getReadColor(read, pal, secColorMode, secCustomTag);
+          const baseColor = getReadColor(
+              read, pal, secColorMode, secCustomTag,
+              sec.item && sec.item.trackColor);
           const isSpotlightActive = Boolean(state.spotlightReadName);
           const isSpotlightMatch =
               isSpotlightActive && read.read_name === state.spotlightReadName;
@@ -58282,6 +59032,192 @@ function bindCanvasInteractions(canvas, isPileup, slotIdx = 0) {
       }
     });
   }, {passive: false});
+
+  // Touch interactions: 1-finger horizontal pan and 2-finger pinch-to-zoom,
+  // while leaving 1-finger vertical drags to native vertical track scrolling.
+  const touchState = {
+    mode: 'none',
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    pinchDist: 0,
+    needsSettle: false,
+    pinchMoved: false,
+  };
+  const getTouchDistance = (t0, t1) =>
+      Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+  const settleTouchViewport = (targetPane, forceFetch) => {
+    withPaneContext(targetPane, () => {
+      state.wheelScrollingActive = false;
+      snapViewportToCenterBase();
+      updateLocusInput();
+      pushLocusHistory();
+      if (state.data && hasCenterDependentBamPacking()) {
+        prepareTracksData(null, state.data);
+      }
+      scheduleRender();
+      if (forceFetch || !isViewportWellBuffered(0.75)) {
+        fetchRegion({keepView: true, pane: targetPane});
+      } else if (state.data) {
+        updateMetadataUI(state.data);
+        if (targetPane === getActivePane()) {
+          updateCursorInspector(state.hoverBase0);
+        }
+      }
+      svLockSettleSiblings(
+          targetPane, forceFetch ? {forceFetch: true} : undefined);
+    });
+  };
+
+  canvas.addEventListener('touchstart', (e) => {
+    if (!e.touches) return;
+    if (e.touches.length === 1) {
+      touchState.mode = 'pending';
+      touchState.startX = e.touches[0].clientX;
+      touchState.startY = e.touches[0].clientY;
+      touchState.lastX = e.touches[0].clientX;
+      touchState.pinchDist = 0;
+      touchState.needsSettle = false;
+      touchState.pinchMoved = false;
+    } else if (e.touches.length === 2) {
+      touchState.mode = 'pinch';
+      touchState.pinchDist = getTouchDistance(e.touches[0], e.touches[1]);
+    }
+  }, {passive: true});
+
+  canvas.addEventListener('touchmove', (e) => {
+    if (!e.touches || e.touches.length === 0) return;
+    const targetPane = getSlotPane();
+    if (e.touches.length === 2) {
+      const dist = getTouchDistance(e.touches[0], e.touches[1]);
+      if (touchState.mode !== 'pinch' || touchState.pinchDist <= 0) {
+        touchState.mode = 'pinch';
+        touchState.pinchDist = dist;
+        return;
+      }
+      if (dist <= 0) return;
+      e.preventDefault();
+      const factor = Math.max(0.5, Math.min(2.0, touchState.pinchDist / dist));
+      touchState.pinchDist = dist;
+      if (Math.abs(factor - 1) < 0.002) return;
+      withPaneContext(targetPane, () => {
+        const data = state.data;
+        if (!data) return;
+        touchState.needsSettle = true;
+        touchState.pinchMoved = true;
+        if (state.panAnimFrame) {
+          cancelAnimationFrame(state.panAnimFrame);
+          state.panAnimFrame = null;
+        }
+        const now = performance.now();
+        state.wheelScrollingActive = true;
+        smoothWheelZoom(factor);
+        svLockZoomSiblingsByFactor(targetPane, factor);
+        if ((state.viewStart0 < data.start_0based ||
+             state.viewEnd0 > data.end_0based) &&
+            now - state.lastBgFetchMs > 180) {
+          state.lastBgFetchMs = now;
+          fetchRegion({keepView: true, pane: targetPane});
+        }
+      });
+      return;
+    }
+
+    if (e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    if (touchState.mode === 'pending') {
+      const dx = touch.clientX - touchState.startX;
+      const dy = touch.clientY - touchState.startY;
+      if (Math.hypot(dx, dy) < 6) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+        touchState.mode = 'pan';
+        touchState.lastX = touch.clientX;
+      } else {
+        touchState.mode = 'scroll';
+        return;
+      }
+    }
+    if (touchState.mode !== 'pan') return;
+    const deltaX = touch.clientX - touchState.lastX;
+    touchState.lastX = touch.clientX;
+    if (Math.abs(deltaX) < 0.5) return;
+    e.preventDefault();
+    withPaneContext(targetPane, () => {
+      const data = state.data;
+      if (!data) return;
+      touchState.needsSettle = true;
+      if (state.panAnimFrame) {
+        cancelAnimationFrame(state.panAnimFrame);
+        state.panAnimFrame = null;
+      }
+      const now = performance.now();
+      state.wheelScrollingActive = true;
+      const rect = canvas.getBoundingClientRect();
+      const left = state.leftMargin;
+      const plotW = Math.max(100, rect.width - left - state.rightMargin);
+      const bpSpan = Math.max(1, state.viewEnd0 - state.viewStart0);
+      const proj = buildCoordProjector(left, plotW);
+      const shiftBp = -deltaX / proj.pxPerBp;
+      const maxStart0 = data.contig_length > 0 ?
+          Math.max(0, data.contig_length - bpSpan) :
+          Number.MAX_SAFE_INTEGER;
+      const nextViewStart0 =
+          Math.max(0, Math.min(maxStart0, state.viewStart0 + shiftBp));
+      const appliedShiftBp = nextViewStart0 - state.viewStart0;
+      state.viewStart0 = nextViewStart0;
+      state.viewEnd0 = nextViewStart0 + bpSpan;
+      state.start = Math.max(1, Math.floor(nextViewStart0) + 1);
+      state.end = state.start + Math.round(bpSpan) - 1;
+      svLockPanSiblingsByFraction(targetPane, appliedShiftBp / bpSpan);
+      updateLocusInputWhileMoving();
+      scheduleRender({
+        pane: targetPane,
+        overview: true,
+        pileup: true,
+        bridges: true,
+      });
+
+      const marginBp = bpSpan * 0.45;
+      const nearLeftEdge = state.viewStart0 > 0 &&
+          state.viewStart0 < data.start_0based + marginBp;
+      const nearRightEdge = state.viewEnd0 > data.end_0based - marginBp;
+      if ((nearLeftEdge || nearRightEdge) && now - state.lastBgFetchMs > 85) {
+        state.lastBgFetchMs = now;
+        fetchRegion({keepView: true, pane: targetPane, fromEdgePan: true});
+      }
+    });
+  }, {passive: false});
+
+  const handleTouchFinish = (e) => {
+    const remaining = e && e.touches ? e.touches.length : 0;
+    const targetPane = getSlotPane();
+    if (remaining === 0) {
+      const shouldSettle = touchState.needsSettle;
+      const forceFetch = touchState.pinchMoved;
+      touchState.mode = 'none';
+      touchState.pinchDist = 0;
+      touchState.needsSettle = false;
+      touchState.pinchMoved = false;
+      if (shouldSettle) {
+        settleTouchViewport(targetPane, forceFetch);
+      }
+    } else if (remaining === 1 && touchState.mode === 'pinch') {
+      const shouldSettle = touchState.needsSettle;
+      const forceFetch = touchState.pinchMoved;
+      touchState.mode = 'pending';
+      touchState.startX = e.touches[0].clientX;
+      touchState.startY = e.touches[0].clientY;
+      touchState.lastX = e.touches[0].clientX;
+      touchState.pinchDist = 0;
+      touchState.needsSettle = false;
+      touchState.pinchMoved = false;
+      if (shouldSettle) {
+        settleTouchViewport(targetPane, forceFetch);
+      }
+    }
+  };
+  canvas.addEventListener('touchend', handleTouchFinish, {passive: true});
+  canvas.addEventListener('touchcancel', handleTouchFinish, {passive: true});
 }
 
 /**
@@ -62526,6 +63462,10 @@ function bindEvents() {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
     saveUserThemeToStorage(state.theme);
     syncThemeToggleButtonUI(state.theme);
+    renderUnifiedTrackRows();
+    if (state.activeSidebarTab === 'tracks') {
+      renderTrackSettingsPane();
+    }
     updateTrackPairArcConnectors();
     renderAllCanvases();
   });
@@ -62853,8 +63793,24 @@ function bindEvents() {
   });
   window.addEventListener('scroll', hideFieldMetaTooltip, true);
 
+  const closeMobileDrawersOnOutsideTarget = (target) => {
+    if (!isMobileViewport() || !target) return;
+    if (!state.sidebarCollapsed && els.inspectorPanel &&
+        !els.inspectorPanel.contains(target) &&
+        (!els.btnToggleSidebar || !els.btnToggleSidebar.contains(target))) {
+      setSidebarCollapsed(true, {skipSync: true});
+    }
+    if (state.trackLibraryOpen && els.trackLibraryPane &&
+        !els.trackLibraryPane.contains(target) &&
+        (!els.btnToggleTrackLibrary ||
+         !els.btnToggleTrackLibrary.contains(target))) {
+      setTrackLibraryOpen(false, {skipSync: true});
+    }
+  };
+
   window.addEventListener('mousedown', (e) => {
     hideFieldMetaTooltip();
+    closeMobileDrawersOnOutsideTarget(e.target);
     if (els.trackContextMenu &&
         !els.trackContextMenu.classList.contains('hidden') &&
         !els.trackContextMenu.contains(e.target)) {
@@ -62868,6 +63824,9 @@ function bindEvents() {
       toggleSnapshotFormatMenu(false);
     }
   });
+  window.addEventListener('touchstart', (e) => {
+    closeMobileDrawersOnOutsideTarget(e.target);
+  }, {passive: true});
 
   reconcileLocusPanesDOM(true);
   window.addEventListener('mousemove', (e) => {

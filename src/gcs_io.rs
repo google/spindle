@@ -588,11 +588,93 @@ fn run_curl_with_optional_bearer(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+const CURL_TRANSIENT_MAX_ATTEMPTS: usize = 3;
+
+#[cfg(not(target_arch = "wasm32"))]
+const CURL_TRANSIENT_BACKOFF_MS: [u64; 2] = [200, 500];
+
+#[cfg(not(target_arch = "wasm32"))]
+fn extract_curl_http_status_code(stderr: &str) -> Option<u16> {
+    let parse_status = |s: &str| -> Option<u16> {
+        let s = s.trim_start();
+        let bytes = s.as_bytes();
+        if bytes.len() < 3
+            || !bytes[..3].iter().all(u8::is_ascii_digit)
+            || bytes.get(3).is_some_and(u8::is_ascii_digit)
+        {
+            return None;
+        }
+        let code = s[..3].parse::<u16>().ok()?;
+        (100..=599).contains(&code).then_some(code)
+    };
+
+    for marker in ["error: ", "HTTP code "] {
+        let mut rest = stderr;
+        while let Some(pos) = rest.find(marker) {
+            let after = &rest[pos + marker.len()..];
+            if let Some(code) = parse_status(after) {
+                return Some(code);
+            }
+            rest = after;
+        }
+    }
+
+    let mut rest = stderr;
+    while let Some(pos) = rest.find("HTTP/") {
+        let after_proto = &rest[pos + "HTTP/".len()..];
+        let ver_len = after_proto.bytes().take_while(|b| b.is_ascii_digit() || *b == b'.').count();
+        if ver_len > 0 {
+            if let Some(after_space) = after_proto[ver_len..].strip_prefix(' ') {
+                if let Some(code) = parse_status(after_space) {
+                    return Some(code);
+                }
+            }
+        }
+        rest = after_proto;
+    }
+
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn is_transient_curl_failure(exit_code: Option<i32>, stderr: &str) -> bool {
+    if let Some(code) = extract_curl_http_status_code(stderr) {
+        return matches!(code, 408 | 429 | 500 | 502 | 503 | 504);
+    }
+    matches!(exit_code, Some(6 | 7 | 18 | 28 | 35 | 52 | 55 | 56 | 92))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn run_curl_with_transient_retry(
+    args: &[&str],
+    https_url: &str,
+    use_gcs_oauth: bool,
+) -> io::Result<std::process::Output> {
+    let mut attempt = 0usize;
+    loop {
+        let output = run_curl_with_optional_bearer(args, https_url, use_gcs_oauth)?;
+        if output.status.success() || attempt + 1 >= CURL_TRANSIENT_MAX_ATTEMPTS {
+            return Ok(output);
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if !is_transient_curl_failure(output.status.code(), &stderr) {
+            return Ok(output);
+        }
+        let delay_ms = CURL_TRANSIENT_BACKOFF_MS
+            .get(attempt)
+            .copied()
+            .unwrap_or(*CURL_TRANSIENT_BACKOFF_MS.last().unwrap_or(&500));
+        std::thread::sleep(Duration::from_millis(delay_ms));
+        attempt += 1;
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn http_remote_get_file_size_via_range_probe(
     https_url: &str,
     use_gcs_oauth: bool,
 ) -> io::Result<u64> {
-    let output = run_curl_with_optional_bearer(
+    let output = run_curl_with_transient_retry(
         &[
             "-sS",
             "-f",
@@ -659,7 +741,7 @@ fn http_remote_get_file_size(https_url: &str, use_gcs_oauth: bool) -> io::Result
             }
         }
     }
-    let output = run_curl_with_optional_bearer(
+    let output = run_curl_with_transient_retry(
         &[
             "-sS",
             "-f",
@@ -738,7 +820,7 @@ fn http_remote_read_entire_file(
             }
         }
     }
-    let output = run_curl_with_optional_bearer(
+    let output = run_curl_with_transient_retry(
         &[
             "-sS",
             "-f",
@@ -797,7 +879,7 @@ fn http_remote_pread_range(
     }
     let end_inclusive = offset + (len as u64) - 1;
     let range_arg = format!("{offset}-{end_inclusive}");
-    let output = run_curl_with_optional_bearer(
+    let output = run_curl_with_transient_retry(
         &[
             "-sS",
             "-f",
@@ -1422,5 +1504,91 @@ mod tests {
         assert!(reader.pages.len() <= MAX_CACHED_PAGES);
 
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[gtest]
+    fn test_is_transient_curl_failure_classification() {
+        // Transient HTTP statuses are retried.
+        assert!(is_transient_curl_failure(
+            Some(22),
+            "curl: (22) The requested URL returned error: 503"
+        ));
+        assert!(is_transient_curl_failure(
+            Some(22),
+            "curl: (22) The requested URL returned error: 429"
+        ));
+        assert!(is_transient_curl_failure(
+            Some(22),
+            "curl: (22) The requested URL returned error: 500"
+        ));
+        assert!(is_transient_curl_failure(
+            Some(22),
+            "curl: (22) The requested URL returned error: 502"
+        ));
+        assert!(is_transient_curl_failure(
+            Some(22),
+            "curl: (22) The requested URL returned error: 504"
+        ));
+        assert!(is_transient_curl_failure(
+            Some(22),
+            "curl: (22) The requested URL returned error: 408"
+        ));
+        assert!(is_transient_curl_failure(Some(22), "HTTP/1.1 503 Service Unavailable"));
+        assert!(is_transient_curl_failure(Some(22), "HTTP/2 503"));
+        assert!(is_transient_curl_failure(
+            Some(56),
+            "curl: (56) Received HTTP code 502 from proxy after CONNECT"
+        ));
+        assert!(is_transient_curl_failure(
+            Some(22),
+            "curl: (22) proxy error: reset; The requested URL returned error: 503"
+        ));
+        // Transient network / timeout / TLS reset exit codes are retried, even
+        // when stderr includes unrelated numbers matching 4xx status codes.
+        assert!(is_transient_curl_failure(Some(28), "curl: (28) Operation timed out"));
+        assert!(is_transient_curl_failure(
+            Some(28),
+            "curl: (28) Operation timed out after 400 milliseconds with 404 bytes received"
+        ));
+        assert!(is_transient_curl_failure(Some(56), "curl: (56) Recv failure: Connection reset"));
+        assert!(is_transient_curl_failure(Some(35), "curl: (35) SSL connect error"));
+        assert!(is_transient_curl_failure(
+            Some(92),
+            "curl: (92) HTTP/2 stream 1 was not closed cleanly"
+        ));
+
+        // Permanent 4xx errors are never retried, including proxy CONNECT
+        // errors reported on exit code 56.
+        assert!(!is_transient_curl_failure(
+            Some(22),
+            "curl: (22) The requested URL returned error: 401"
+        ));
+        assert!(!is_transient_curl_failure(
+            Some(22),
+            "curl: (22) The requested URL returned error: 403"
+        ));
+        assert!(!is_transient_curl_failure(
+            Some(22),
+            "curl: (22) The requested URL returned error: 404"
+        ));
+        assert!(!is_transient_curl_failure(
+            Some(22),
+            "curl: (22) The requested URL returned error: 416"
+        ));
+        assert!(!is_transient_curl_failure(
+            Some(56),
+            "curl: (56) Received HTTP code 403 from proxy after CONNECT"
+        ));
+        assert!(!is_transient_curl_failure(Some(56), "HTTP/1.1 403 Forbidden"));
+        assert!(!is_transient_curl_failure(Some(22), "HTTP/2 404 Not Found"));
+        // Unrelated numbers in stderr do not trigger retries on non-transient
+        // exit codes, and malformed status tokens are ignored.
+        assert!(!is_transient_curl_failure(
+            Some(22),
+            "curl: (22) transfer failed after 503 milliseconds"
+        ));
+        assert!(!is_transient_curl_failure(Some(22), "curl: (22) error: 5030"));
+        assert!(!is_transient_curl_failure(Some(22), "curl: (22) error: 50"));
+        assert!(!is_transient_curl_failure(None, "curl killed by signal"));
     }
 }

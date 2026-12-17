@@ -1312,8 +1312,8 @@ impl SpindleEngine {
             return Ok((
                 BamTrackData {
                     track_index,
-                    resolved_path: display_uri.clone(),
-                    uri: display_uri,
+                    resolved_path: display_uri,
+                    uri: bam_uri.trim().to_string(),
                     file_name,
                     sample_name,
                     inferred_assembly,
@@ -2699,8 +2699,8 @@ impl SpindleEngine {
             return Ok((
                 BamTrackData {
                     track_index,
-                    resolved_path: display_uri.clone(),
-                    uri: display_uri,
+                    resolved_path: display_uri,
+                    uri: bam_uri.trim().to_string(),
                     file_name,
                     sample_name,
                     inferred_assembly,
