@@ -96,6 +96,8 @@ pub fn infer_track_type_from_uri(uri: &str) -> &'static str {
         || lower.ends_with(".broadpeak.gz")
         || lower.ends_with(".gappedpeak")
         || lower.ends_with(".gappedpeak.gz")
+        || lower.ends_with(".psl")
+        || lower.ends_with(".psl.gz")
     {
         "bed"
     } else if lower.ends_with(".bw")
@@ -133,7 +135,8 @@ pub fn normalize_track_type(raw_type: &str, path: &str, has_parent: bool) -> Str
         "seg" | "seg.txt" | "seg.gz" | "seg.bgz" | "cbs" => "seg".to_string(),
         "bed" | "bed3" | "bed4" | "bed6" | "bed12" | "bed.gz" | "bed.bgz" | "bed12.gz" | "bb"
         | "bigbed" | "biggenepred" | "gff" | "gff.gz" | "gff.bgz" | "gff3" | "gff3.gz"
-        | "gff3.bgz" | "gtf" | "gtf.gz" | "gtf.bgz" | "narrowpeak" | "broadpeak" | "gappedpeak" => {
+        | "gff3.bgz" | "gtf" | "gtf.gz" | "gtf.bgz" | "narrowpeak" | "broadpeak" | "gappedpeak"
+        | "psl" | "psl.gz" => {
             "bed".to_string()
         }
         "bigwig" | "bw" | "bedgraph" | "bedgraph.gz" | "bedgraph.bgz" | "wig" | "wig.gz" => {

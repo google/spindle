@@ -1151,6 +1151,7 @@ mod tests {
         expect_that!(infer_track_type_from_uri("gs://a/b.bam"), eq("bam"));
         expect_that!(infer_track_type_from_uri("gs://a/b.vcf.gz"), eq("vcf"));
         expect_that!(infer_track_type_from_uri("gs://a/b.bed.gz"), eq("bed"));
+        expect_that!(infer_track_type_from_uri("gs://a/b.PSL"), eq("bed"));
         expect_that!(infer_track_type_from_uri("gs://a/b.txt"), eq("unknown"));
         expect_that!(split_uri_list("gs://a.bam, gs://b.bam").len(), eq(2));
         expect_that!(parse_labels_list(r#"["Tumor", "Normal"]"#).len(), eq(2));

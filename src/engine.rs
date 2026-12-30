@@ -628,7 +628,9 @@ impl SpindleEngine {
             || key_lower.ends_with(".broadpeak")
             || key_lower.ends_with(".broadpeak.gz")
             || key_lower.ends_with(".gappedpeak")
-            || key_lower.ends_with(".gappedpeak.gz");
+            || key_lower.ends_with(".gappedpeak.gz")
+            || key_lower.ends_with(".psl")
+            || key_lower.ends_with(".psl.gz");
         if !valid_bed_ext {
             return Err(format!(
                 "Invalid BED/BigBed/GFF/GTF file extension for '{}' (expected .bed, .bb, .gff3, .gtf, etc.)",

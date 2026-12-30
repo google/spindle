@@ -9515,7 +9515,8 @@ function inferTrackTypeFromUri(uri) {
       lower.endsWith('.gtf.bgz') || lower.endsWith('.narrowpeak') ||
       lower.endsWith('.narrowpeak.gz') || lower.endsWith('.broadpeak') ||
       lower.endsWith('.broadpeak.gz') || lower.endsWith('.gappedpeak') ||
-      lower.endsWith('.gappedpeak.gz')) {
+      lower.endsWith('.gappedpeak.gz') || lower.endsWith('.psl') ||
+      lower.endsWith('.psl.gz')) {
     return 'bed';
   }
   if (lower.endsWith('.bw') || lower.endsWith('.bigwig') ||
@@ -9599,7 +9600,7 @@ function normalizeTrackType(rawType, path, hasParent = false) {
         'bed.gz',      'bed.bgz',   'bed12.gz',   'bb',      'bigbed',
         'biggenepred', 'gff',       'gff.gz',     'gff.bgz', 'gff3',
         'gff3.gz',     'gff3.bgz',  'gtf',        'gtf.gz',  'gtf.bgz',
-        'narrowpeak',  'broadpeak', 'gappedpeak',
+        'narrowpeak',  'broadpeak', 'gappedpeak', 'psl', 'psl.gz',
       ].includes(rt)) {
     return 'bed';
   }
@@ -26319,6 +26320,7 @@ function getTrackGutterTypeLabel(type, path) {
     if (lower.includes('.narrowpeak')) return 'narrowPeak';
     if (lower.includes('.broadpeak')) return 'broadPeak';
     if (lower.includes('.gappedpeak')) return 'gappedPeak';
+    if (lower.includes('.psl')) return 'PSL';
     return 'BED';
   }
   if (normType === 'bigwig') {

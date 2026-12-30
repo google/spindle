@@ -52,7 +52,7 @@ backend server required.
 | --- | --- | --- |
 | Alignments | `.bam`, `.cram` | `.bai` / `.csi`, `.crai` |
 | Variants | `.vcf.gz`, `.bcf` | `.tbi` / `.csi` |
-| Annotations | `.bed`, `.bed.gz`, `.bb`, `.bedpe`, `.gtf.gz`, `.gff3.gz`, `.seg` | `.tbi` / `.csi` (for bgzipped files) |
+| Annotations | `.bed`, `.bed.gz`, `.bb`, `.bedpe`, `.gtf.gz`, `.gff3.gz`, `.seg`, `.psl` | `.tbi` / `.csi` (for bgzipped files) |
 | Signal | `.bw`, `.bigWig`, `.bedGraph.gz` | Built-in (`.bw`) or `.tbi` / `.csi` |
 | Reference | `.fa`, `.fasta`, `.2bit` | `.fai` (for FASTA) |
 | Sessions | `.yaml`, `.yml` | None |
