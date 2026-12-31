@@ -89,7 +89,7 @@ COPY --from=builder /src/LICENSE /usr/share/spindle/LICENSE
 
 COPY nginx.conf /etc/nginx/nginx.conf
 
-RUN chown -R spindle:spindle /usr/share/spindle /data
+RUN chmod -R a+rX,go-w /usr/share/spindle /data /etc/nginx/nginx.conf
 
 USER spindle
 
@@ -97,4 +97,4 @@ EXPOSE 8080
 
 WORKDIR /usr/share/spindle
 
-CMD ["nginx", "-g", "daemon off;"]
+CMD ["nginx", "-e", "stderr", "-g", "daemon off;"]
